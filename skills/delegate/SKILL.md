@@ -74,6 +74,14 @@ Keep Expo usable. Do not block it on normal worker progress. Report completed, f
 
 Workers may receive same-work-unit follow-up while their task is still running. On Orca, once the worker has responded, that worker is done. Do not send it a follow-up. Start a new worker. On Herdr, a completed worker can receive another prompt in the same chat until `brigade worker release`, and that follow-up reclaims the worktree. Workers may not be steered into unrelated work. For a meaningful scope expansion or any product, behavior, policy, methodology, compatibility, or architecture decision, bring the decision back through Expo.
 
+## T3 Code
+
+In T3 Code, `brigade worker` has no backend. Dispatch each worker with `t3_thread_launch`, `workspaceStrategy: worktree`, and `delegatedFrom` set to Expo's thread. Do not use `delegate_task` for workers, because its children get no sidebar row. Each dispatch still needs the Chef's explicit permission.
+
+The brief must give Expo's `environmentId` and `threadId`. It must tell the worker to report to that thread with `t3_thread_send` when it completes, fails, or stops at a DECISION or CRITICAL finding. The worker sends no routine progress messages.
+
+Use one worker per worktree. T3 records worker threads, so Brigade does not record them in its own worker state. When a worker's report does not arrive, read its thread with `t3_thread_read`.
+
 ## Reconcile later sessions
 
 At the start of a later Expo session, run `brigade worker reconcile` and inspect any active or blocked records. Compare persisted state with the selected backend. Mark a missing backend session as disappeared rather than assuming success or failure.

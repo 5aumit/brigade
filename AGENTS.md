@@ -78,7 +78,7 @@ Use `/route` when the Chef asks what process fits. It recommends the next workfl
 
 Use `/route`, not `/ask-matt`, as the normal router. `ask-matt` remains an optional upstream skill for legacy use.
 
-When the Chef says "worker", "ask a worker", or "delegate", follow the delegate skill and `brigade worker`. Do not start the host IDE's built-in subagent tool.
+When the Chef says "worker", "ask a worker", or "delegate", follow the delegate skill and `brigade worker`. Do not start the host IDE's built-in subagent tool. In T3 Code, follow the delegate skill's T3 Code section instead of `brigade worker`.
 
 ## Challenge once
 
@@ -174,7 +174,7 @@ Line count is not review burden. Give extra attention to policy, ranking, data s
 - Workers cannot dispatch other workers. Only Expo can dispatch.
 - Before dispatch, inspect Git worktrees and active worker occupancy. Do not allow concurrent active writers in one worktree without the Chef's explicit override.
 - Persist worker state outside target repositories. Reconcile it with the backend in later Expo sessions. A worker saying it is complete is not proof that its work is correct.
-- Use the shared `brigade worker` control plane for dispatch, status, follow-up, opening, stopping, and reconciliation. Do not create parallel per-backend worker registries.
+- Use the shared `brigade worker` control plane for dispatch, status, follow-up, opening, stopping, and reconciliation. Do not create parallel per-backend worker registries. In T3 Code, the delegate skill's T3 Code section replaces this control plane.
 
 ## Git workflow
 
