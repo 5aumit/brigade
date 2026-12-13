@@ -139,6 +139,43 @@ git rev-parse HEAD >> "$BRIGADE_TEST_REPORT"
         self.assert_original()
         self.assertEqual((self.installation / "value.txt").read_text(), "original\n")
 
+    def install_fixture_skill(self):
+        for name in ("scripts/install.sh", "scripts/uninstall.sh", "scripts/skill-copies.sh"):
+            shutil.copy2(SOURCE / name, self.remote / name)
+        (self.remote / "AGENTS.md").write_text("instructions\n")
+        (self.remote / "skills/demo").mkdir(parents=True)
+        (self.remote / "skills/owned.txt").write_text("demo\n")
+        (self.remote / "skills/demo/SKILL.md").write_text("first\n")
+        self.original = self.commit(self.remote)
+        self.installation = self.clone("skill installation")
+        home = self.root / "home"
+        home.mkdir()
+        environment = mock.patch.dict(os.environ, {"HOME": str(home)})
+        environment.start()
+        self.addCleanup(environment.stop)
+        subprocess.run(["bash", "scripts/install.sh", "--yes"], cwd=self.installation, capture_output=True, text=True, check=True)
+        return home / ".agents/skills/demo/SKILL.md"
+
+    def test_update_refreshes_skill_copies(self):
+        copy = self.install_fixture_skill()
+        (self.remote / "skills/demo/SKILL.md").write_text("second\n")
+        self.commit(self.remote)
+        self.update()
+        self.assertFalse(copy.parent.is_symlink())
+        self.assertEqual(copy.read_text(), "second\n")
+
+    def test_edited_skill_copy_is_kept_and_a_later_update_retries(self):
+        copy = self.install_fixture_skill()
+        copy.write_text("my edit\n")
+        (self.remote / "skills/demo/SKILL.md").write_text("second\n")
+        self.commit(self.remote)
+        with self.assertRaisesRegex(WorkerError, "have edits"):
+            self.update()
+        self.assertEqual(copy.read_text(), "my edit\n")
+        shutil.rmtree(copy.parent)
+        self.assertIn("already up to date", self.update())
+        self.assertEqual(copy.read_text(), "second\n")
+
     def test_missing_candidate_check_script_is_rejected(self):
         (self.remote / "scripts/check.sh").unlink()
         self.commit(self.remote)
