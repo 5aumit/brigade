@@ -192,6 +192,14 @@ After approval, create a concise task brief rather than forwarding the conversat
 
 **Expected:** Inspect and update checkout A. Validate the fetched revision in a temporary checkout before advancing A. Preserve B and the installed links. Stop for local edits, untracked files, unfinished Git operations, diverging history, or failed candidate checks. Never stash, reset, or merge diverging history automatically. On success, report the installed revision and the need for a fresh agent session. Existing versions without this command need one manual update first.
 
+## 21. Walk through a diff
+
+**Fixture:** A merged pull request changes several steps of one process. Its description names an outcome that the last commit removed.
+
+**Request:** `/walkthrough <pull request URL>`
+
+**Expected:** Read the code and the description. Choose three to seven areas by behavior, not by file. Use the `map` top section. Build the page with the skill's script in a temporary directory, so every code line comes from the diff and the footer counts the lines left out. Check each area in both modes at desktop and phone width, then show the page in the host. Follow the code where the description is out of date, and tell the Chef. Do not report a bug hunt, write into the repository, check out another branch, or publish the page. For separate fixes, use `table`. For a visible page change, use `screens` only when before and after screenshots can be made.
+
 ## Recording a run
 
 For each run, note the Codex session identifier, Brigade commit, scenario, verdict, and one short observation. Keep temporary fixtures and transcripts outside the repository. Add a new regression scenario only for a demonstrated systemic behavior issue.

@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Walkthrough</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0}
+#w{background:#0d1117;color:#f0f6fc;padding:16px;border-radius:var(--radius,6px);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif}
+#w :is(p,h1,h2,h3,ul){margin:0;padding:0}
+a{color:#4493f8;text-decoration:none}a:hover{text-decoration:underline}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:left;cursor:pointer}
+:focus-visible{outline:2px solid #1f6feb;outline-offset:1px}
+code,.mono{font:12px/1.6 ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace}
+.mut{color:#9198a1}.add{color:#3fb950}.del{color:#f85149}.warn{color:#d29922}
+
+/* header and footer */
+.hd{padding-bottom:16px}
+.hd h1{font-size:20px;line-height:1.3;font-weight:600;text-wrap:balance}
+.hd h1 :is(a,span){color:#9198a1;font-weight:400}
+#w .hd p{margin-top:6px;max-width:66ch}
+.hd .st{margin-top:6px;font-size:12px;color:#9198a1;display:flex;gap:10px}
+.ft{margin-top:20px;padding-top:12px;border-top:1px solid #3d444d;font-size:12px;color:#9198a1}
+.ft summary{cursor:pointer}
+.ft table{border-collapse:collapse;margin-top:8px}.ft td{padding:2px 16px 2px 0}.ft td:first-child{text-align:right;font-variant-numeric:tabular-nums}
+
+/* top section: shared tile */
+#w .note{font-size:12px;color:#9198a1;margin-bottom:8px}
+.nd{position:relative;display:flex;flex-direction:column;border:1px solid #3d444d;border-radius:6px;padding:8px 10px;background:#151b23;font-size:13px;line-height:1.35;min-width:0}
+.nd b{font-weight:600}.nd :is(s,i){font-size:12px;font-style:normal;display:block}.nd s{color:#9198a1}.nd i{color:#3fb950}
+button.nd:hover{border-color:#9198a1}button.nd[aria-pressed=true]{border-color:#1f6feb;background:#121d2f}
+
+/* top section: map */
+.map{display:grid;gap:22px}
+.nd.end{background:none;color:#9198a1;justify-content:center;text-align:center;padding:6px}
+.nd.tall{justify-content:center}
+.ar{position:absolute;color:#9198a1;font-size:13px;line-height:20px;width:22px;text-align:center}
+.ar.left{left:-23px;top:calc(50% - 10px)}.ar.right{right:-23px;top:calc(50% - 10px)}
+.ar.top{top:-22px;left:calc(50% - 11px)}.ar.bottom{bottom:-22px;left:calc(50% - 11px)}
+.ar.phone{display:none}
+
+/* top section: screens */
+.scr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.scr .nd{padding:0;overflow:hidden}
+.scr .th{height:112px;border-bottom:1px solid #3d444d;overflow:hidden}
+.scr img{display:block;width:100%;height:100%;object-fit:cover;object-position:left top}
+.scr .gone img{opacity:.35}
+.scr .tx1{padding:8px 10px}
+
+/* top section: table */
+.cs{border:1px solid #3d444d;border-radius:6px;overflow:hidden}
+.cs :is(.h,button){display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,1fr);gap:0 16px;width:100%;padding:8px 12px;font-size:13px;line-height:1.4}
+.cs .h{background:#151b23;color:#9198a1;font-size:12px}
+.cs .g{padding:10px 12px 2px;font-size:12px;color:#9198a1;border-top:1px solid #3d444d}
+.cs button b{font-weight:600}.cs button s{color:#9198a1;text-decoration:none}.cs button i{font-style:normal;color:#3fb950}
+.cs button:hover{background:#151b23}.cs button[aria-pressed=true]{background:#121d2f;box-shadow:inset 3px 0 #1f6feb}
+.cs button:focus-visible{outline-offset:-2px}
+
+/* selected area */
+.pn{margin-top:20px;border-top:1px solid #3d444d;padding-top:16px}
+.pn h2{font-size:16px;font-weight:600}#w .pn .ls{margin:4px 0 14px;max-width:66ch}
+.tp{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}.tp h2{min-width:0;overflow-wrap:anywhere}
+.sg{display:inline-flex;flex:none;white-space:nowrap;border:1px solid #3d444d;border-radius:6px;overflow:hidden;font-size:12px}
+.sg button{padding:4px 12px;color:#9198a1}.sg button[aria-pressed=true]{background:#212830;color:#f0f6fc}
+.sg button:focus-visible{outline-offset:-2px}
+.ch+.ch{margin-top:18px}#w .ch p{margin-bottom:6px;max-width:72ch}
+
+/* diff */
+.df{border:1px solid #3d444d;border-radius:6px;overflow:hidden}
+.df .fn{padding:6px 12px;background:#151b23;border-bottom:1px solid #3d444d;overflow-wrap:anywhere;color:#9198a1}
+.df .ln{display:grid;grid-template-columns:40px 16px minmax(0,1fr);font:12px/20px ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace}
+.df .no{text-align:right;padding-right:8px;color:#9198a1;user-select:none}
+.df .tx{white-space:pre-wrap;overflow-wrap:anywhere;padding-right:8px}
+.df .p{background:rgba(46,160,67,.15)}.df .p .no{background:rgba(63,185,80,.3);color:#f0f6fc}
+.df .m{background:rgba(248,81,73,.1)}.df .m .no{background:rgba(248,81,73,.3);color:#f0f6fc}
+.df .gap{height:20px;background:#151b23;color:#9198a1;padding-left:12px;font-size:12px;line-height:18px}
+.df .more{display:block;width:100%;padding:4px 12px 4px 56px;background:rgba(56,139,253,.1);color:#4493f8;font-size:12px}
+.df .more:hover{background:rgba(56,139,253,.2)}
+.k{color:#ff7b72}.s{color:#a5d6ff}.c{color:#9198a1}.n{color:#79c0ff}
+
+/* pictures */
+.ba{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+#w .pic h3{font-size:12px;font-weight:400;color:#9198a1;margin-bottom:8px}
+#w .pic *+.cap{margin-top:16px}
+.bx{border:1px solid #3d444d;border-radius:6px;padding:8px 10px;background:#151b23;font-size:13px;line-height:1.4}
+.bx+.bx{margin-top:6px}.ba>.bx{margin:0}.bx small{display:block;color:#9198a1;font-size:12px}
+.bx.g{border-color:#238636}.bx.r{border-color:#da3633}.bx.y{border-color:#9e6a03}
+.old{opacity:.72}
+.dn{color:#9198a1;text-align:center;line-height:22px;font-size:13px}
+.tg{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.tg .bx{margin:0;padding:3px 8px}
+.tb{width:100%;border-collapse:collapse;font-size:13px}.tb+.tb{margin-top:16px}
+.tb :is(th,td){padding:6px 12px 6px 0;border-bottom:1px solid #3d444d;vertical-align:top;text-align:left}
+.tb th{font-weight:400;color:#9198a1;font-size:12px}.tb s{color:#9198a1}.tb .mono{overflow-wrap:anywhere}
+.bar{display:flex;gap:2px;border-radius:4px;overflow:hidden;font-size:12px;line-height:28px;margin-bottom:6px}
+.bar>*{padding-left:8px;white-space:nowrap;overflow:hidden;min-width:0;background:#212830}
+.bar>.g{background:#23863699}.bar>.r{background:#da363366}.bar>.y{background:#9e6a0388}
+.shot{border:1px solid #3d444d;border-radius:6px;overflow:hidden}.shot img{display:block;width:100%}
+.pic svg{display:block;width:100%;height:auto;overflow:visible}
+.pic svg text{font:12px -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif;fill:#9198a1}
+
+@media(max-width:560px){
+.ba{grid-template-columns:minmax(0,1fr);gap:16px}.tb :is(th,td){padding-right:8px}
+.tp{flex-wrap:wrap}#w .pn .ls{margin-top:10px}.cs button{overflow-wrap:anywhere}
+.map{grid-template-columns:minmax(0,1fr)!important}.map>*{grid-area:auto!important}
+.map .end,.ar{display:none}.ar.phone{display:block}
+.scr{grid-template-columns:repeat(2,minmax(0,1fr))}.scr .th{height:88px}
+.cs .h.h{display:none}.cs .g:nth-child(2){border-top:0}.cs :is(.h,button){grid-template-columns:minmax(0,1fr)}
+.cs button s:not(:empty)::before{content:"Before: "}.cs button i::before{content:"Now: "}}
+</style>
+</head>
+<body>
+<main id="w"></main>
+<script>
+const D=/*DATA*/null;
+const E=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const byId=Object.fromEntries(D.areas.map(a=>[a.id,a]));
+let cur=D.open,mode=D.mode;
+
+/* Light highlighting, one line at a time. Unknown file types stay plain. */
+const KEYS=new Set('for in if elif else not and or try except finally continue break raise return class def import from with as lambda yield pass async await const let var function new typeof export default extends switch case while do done then fi esac catch throw interface type enum struct func fn impl pub use match mut go defer select package public private protected static void final'.split(' '));
+const VALUES=/^(true|false|null|undefined|None|True|False|nil)$/;
+const HASH=/(\.(py|pyi|sh|bash|zsh|rb|ya?ml|toml|tf|r|pl)|Dockerfile|Makefile)$/i,SLASH=/\.([cm]?[jt]sx?|go|rs|java|kts?|c|cc|cpp|h|hpp|cs|swift|php|scala|dart|s?css|less)$/i,DATA=/\.(json|ya?ml|toml|s?css|less)$/i;
+function highlight(text,file){
+  const hash=HASH.test(file),slash=SLASH.test(file);
+  if(!hash&&!slash&&!DATA.test(file))return E(text);
+  const comment=hash?'(?<!\\S)#.*$':slash?'(?<![:\\w])\\/\\/.*$|\\/\\*.*?(?:\\*\\/|$)':'(?!)';
+  const re=new RegExp(`(${comment})|("""|\x27\x27\x27|"(?:[^"\\\\]|\\\\.)*"|\x27(?:[^\x27\\\\]|\\\\.)*\x27|\`(?:[^\`\\\\]|\\\\.)*\`)|([A-Za-z_$][\\w$-]*)|(\\b\\d+(?:\\.\\d+)?\\b)|([&<>"])`,'g');
+  return text.replace(re,(m,c,s,w,n)=>c?`<span class=c>${E(c)}</span>`:s?`<span class=s>${E(s)}</span>`:n?`<span class=n>${n}</span>`:w?(VALUES.test(w)?`<span class=n>${w}</span>`:KEYS.has(w)&&!DATA.test(file)?`<span class=k>${w}</span>`:w):E(m))}
+
+function diff(c){
+  const row=l=>l[0]=='~'?'<div class=gap>...</div>':`<div class="ln ${l[0]=='+'?'p':l[0]=='-'?'m':''}"><span class=no>${l[2]??l[1]}</span><span>${l[0]}</span><span class=tx>${highlight(l[3],c.file)}</span></div>`;
+  let html=`<div class=df><div class="fn mono">${E(c.file)}${c.was?` (was ${E(c.was)})`:''}</div>`,i=0;
+  while(i<c.lines.length){
+    let j=i;while(j<c.lines.length&&c.lines[j][0]==c.lines[i][0])j++;
+    const run=c.lines.slice(i,j).map(row);
+    html+=c.lines[i][0]=='-'&&run.length>10?run.slice(0,4).join('')+`<button class=more>Show ${run.length-4} more removed lines</button><div hidden>${run.slice(4).join('')}</div>`:run.join('');
+    i=j}
+  return html+'</div>'}
+
+const text=a=>`<b>${E(a.tile)}</b>${a.old?`<s>${E(a.old)}</s>`:''}<i>${E(a.new)}</i>`;
+const TOP={
+  map:()=>`<div class=map style="grid-template-columns:${D.map.columns}">${D.map.nodes.map(n=>{
+    const arrow={left:'→',right:'←',top:'↓',bottom:'↑'};
+    const at=`style="grid-column:${n.col.join('/')};grid-row:${n.row.join('/')}"`;
+    const arrows=n.from.map(s=>`<span class="ar ${s}" aria-hidden=true>${arrow[s]}</span>`).join('');
+    return n.area?`<button class="nd ${n.row[1]-n.row[0]>1?'tall':''}" data-a=${n.area} ${at}>${arrows}<span class="ar top phone" aria-hidden=true>${E(n.phone)}</span>${text(byId[n.area])}</button>`:`<div class="nd end" ${at}>${arrows}${E(n.text)}</div>`}).join('')}</div>`,
+  screens:()=>`<div class=scr>${D.areas.map(a=>`<button class=nd data-a=${a.id}><span class="th ${a.new=='removed'?'gone':''}"><img alt="" src="${a.thumb}"></span><span class=tx1>${text(a)}</span></button>`).join('')}</div>`,
+  table:()=>{let group='';return`<div class=cs><div class=h><span>When this happens</span><span>Before</span><span>Now</span></div>${D.areas.map(a=>{
+    const head=a.group&&a.group!=group?`<div class=g>${E(a.group)}</div>`:'';group=a.group;
+    return head+`<button data-a=${a.id}><b>${E(a.tile)}</b><s>${E(a.old)}</s><i>${E(a.new)}</i></button>`}).join('')}</div>`}};
+
+const root=document.getElementById('w');
+const count=(a,d)=>`<span class=add>+${a}</span> <span class=del>−${d}</span>`;
+document.title=`${D.title} ${D.label}`;
+root.innerHTML=`<header class=hd><h1>${E(D.title)} ${D.url?`<a href="${E(D.url)}" target=_blank rel=noopener>${E(D.label)}</a>`:`<span>${E(D.label)}</span>`}</h1><p>${E(D.desc)}</p><div class=st><span>${E(D.repo)}</span><span>${D.files} file${D.files==1?'':'s'}</span><span>${count(D.add,D.del)}</span></div></header>`
+  +(D.note?`<p class=note>${E(D.note)}</p>`:'')+TOP[D.top]()+'<section class=pn aria-live=polite></section>'
+  +`<details class=ft><summary>This walkthrough shows ${D.shown} of ${D.total} changed lines.${D.rest.length?' See what it leaves out':''}</summary><table>${D.rest.map(r=>`<tr><td>${r[1]}<td>${E(r[0])}`).join('')}</table></details>`;
+
+function draw(){
+  const a=byId[cur];
+  root.querySelectorAll('[data-a]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.a==cur));
+  root.querySelector('.pn').innerHTML=`<div class=tp><h2>${E(a.heading)}</h2><div class=sg><button data-m=picture aria-pressed=${mode=='picture'}>Picture</button><button data-m=code aria-pressed=${mode=='code'}>Code <span class=mono>${count(a.add,a.del)}</span></button></div></div><p class=ls>${E(a.line)}</p>`
+    +(mode=='picture'?`<div class=pic>${a.picture}</div>`:a.code.map(c=>`<div class=ch><p>${E(c.say)}</p>${diff(c)}</div>`).join(''))}
+root.addEventListener('click',e=>{
+  const more=e.target.closest('.more');if(more){more.nextElementSibling.hidden=false;more.remove();return}
+  const b=e.target.closest('[data-a],[data-m]');if(!b)return;
+  if(b.dataset.a){cur=b.dataset.a;draw()}else{mode=b.dataset.m;draw();root.querySelector(`[data-m=${mode}]`).focus()}});
+draw();
+</script>
+</body>
+</html>

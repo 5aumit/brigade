@@ -1,4 +1,4 @@
-"""Validate a fetched Brigade revision before advancing its linked installation."""
+"""Validate a fetched Brigade revision before advancing its installation."""
 
 from __future__ import annotations
 
@@ -31,6 +31,18 @@ def installed_head(repository: Path) -> str:
     return git(repository, "rev-parse", "HEAD")
 
 
+def refresh_skills(repository: Path) -> None:
+    # Commands and instructions are links. Skills are copies, so they need a refresh.
+    if (Path.home() / ".agents/brigade").resolve() != repository:
+        print("Skill copies were not refreshed, because ~/.agents/brigade does not point to this checkout. "
+              "Run scripts/install.sh with the paths of your installation.")
+        return
+    result = run(["bash", "scripts/install.sh", "--skills-only"], cwd=str(repository))
+    if result.returncode:
+        detail = (result.stderr or result.stdout).strip()
+        raise WorkerError("The checkout is current, but the skill copies were not refreshed.\n" + detail)
+
+
 def update(repository: Path) -> None:
     repository = repository.resolve()
     previous = installed_head(repository)
@@ -38,6 +50,7 @@ def update(repository: Path) -> None:
     git(repository, "fetch", "--no-tags", "origin", "+refs/heads/master:refs/remotes/origin/master")
     target = git(repository, "rev-parse", "refs/remotes/origin/master^{commit}")
     if target == previous:
+        refresh_skills(repository)
         print(f"Brigade is already up to date at {previous[:12]}.")
         return
     ancestry = run(["git", "merge-base", "--is-ancestor", previous, target], cwd=str(repository))
@@ -64,4 +77,5 @@ def update(repository: Path) -> None:
         raise WorkerError("The installed revision changed during validation. Run brigade update again.")
     print(f"Updating Brigade from {previous[:12]} to {target[:12]}...", flush=True)
     git(repository, "merge", "--ff-only", "--no-autostash", "--no-overwrite-ignore", target)
+    refresh_skills(repository)
     print(f"Brigade updated to {target[:12]}. Start a fresh agent session to load the updated instructions.")

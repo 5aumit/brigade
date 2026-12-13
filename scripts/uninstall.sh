@@ -76,11 +76,27 @@ LEGACY_BIN_LINK="$BIN_DIR/5stack"
 mapfile -t OWNED_SKILLS < "$STACK_REPO/skills/owned.txt"
 LEGACY_SKILLS=(5stack-setup feedback reflect give-5stack-feedback reflect-5stack review-5stack-feedback)
 
-say_action() {
-  if ((DRY_RUN)); then
-    echo "DRY RUN: $*"
-  else
-    echo "$*"
+source "$SCRIPT_DIR/skill-copies.sh"
+stop_for_edited_copies "$SKILLS_DIR" "$ANTIGRAVITY_SKILLS_DIR"
+
+restore_backup() {
+  local backup_path=$1 target_path=$2 link_target
+  [[ -e "$backup_path" || -L "$backup_path" ]] || return 0
+
+  if [[ -L "$backup_path" ]]; then
+    link_target=$(readlink -- "$backup_path")
+    # A relative link must work from its original location, not from the backup folder.
+    [[ "$link_target" == /* ]] || link_target="$(dirname -- "$target_path")/$link_target"
+    if [[ ! -e "$link_target" ]]; then
+      echo "Leave broken link in backups: $backup_path -> $(readlink -- "$backup_path")"
+      return
+    fi
+  fi
+
+  say_action "Restore $backup_path -> $target_path"
+  if ((!DRY_RUN)); then
+    mkdir -p -- "$(dirname -- "$target_path")"
+    mv -- "$backup_path" "$target_path"
   fi
 }
 
@@ -102,13 +118,21 @@ remove_owned_link() {
     return
   fi
 
-  if [[ -e "$backup_path" || -L "$backup_path" ]]; then
-    say_action "Restore $backup_path -> $target_path"
-    if ((!DRY_RUN)); then
-      mkdir -p -- "$(dirname -- "$target_path")"
-      mv -- "$backup_path" "$target_path"
+  restore_backup "$backup_path" "$target_path"
+}
+
+remove_skill() {
+  local skill=$1 target_path=$2 backup_path=$3
+  if is_skill_copy "$target_path"; then
+    say_action "Remove Brigade skill copy $target_path"
+    if ((DRY_RUN)); then
+      restore_backup "$backup_path" "$target_path"
+      return
     fi
+    rm -rf -- "$target_path"
   fi
+  # Older installations have a link here. This also restores the backup.
+  remove_owned_link "$STACK_REPO/skills/$skill" "$target_path" "$backup_path"
 }
 
 remove_legacy_link() {
@@ -128,31 +152,22 @@ remove_legacy_link() {
     return
   fi
 
-  if [[ -e "$backup_path" || -L "$backup_path" ]]; then
-    say_action "Restore $backup_path -> $target_path"
-    if ((!DRY_RUN)); then
-      mkdir -p -- "$(dirname -- "$target_path")"
-      mv -- "$backup_path" "$target_path"
-    fi
-  fi
+  restore_backup "$backup_path" "$target_path"
 }
 
 for skill in "${OWNED_SKILLS[@]}"; do
-  remove_owned_link \
-    "$STACK_REPO/skills/$skill" \
-    "$SKILLS_DIR/$skill" \
-    "$BACKUP_DIR/skills/$skill"
-done
-
-for skill in "${OWNED_SKILLS[@]}"; do
-  remove_owned_link \
-    "$STACK_REPO/skills/$skill" \
-    "$CLAUDE_SKILLS_DIR/$skill" \
-    "$CLAUDE_BACKUP_DIR/skills/$skill"
-  remove_owned_link \
-    "$STACK_REPO/skills/$skill" \
-    "$ANTIGRAVITY_SKILLS_DIR/$skill" \
-    "$ANTIGRAVITY_BACKUP_DIR/skills/$skill"
+  # Claude links can point to the shared copy, so remove them first.
+  if ! same_path "$CLAUDE_SKILLS_DIR" "$SKILLS_DIR"; then
+    claude_source="$STACK_REPO/skills/$skill"
+    if is_skill_copy "$SKILLS_DIR/$skill"; then
+      claude_source="$SKILLS_DIR/$skill"
+    fi
+    remove_owned_link "$claude_source" "$CLAUDE_SKILLS_DIR/$skill" "$CLAUDE_BACKUP_DIR/skills/$skill"
+  fi
+  if ! same_path "$ANTIGRAVITY_SKILLS_DIR" "$SKILLS_DIR"; then
+    remove_skill "$skill" "$ANTIGRAVITY_SKILLS_DIR/$skill" "$ANTIGRAVITY_BACKUP_DIR/skills/$skill"
+  fi
+  remove_skill "$skill" "$SKILLS_DIR/$skill" "$BACKUP_DIR/skills/$skill"
 done
 
 for skill in "${LEGACY_SKILLS[@]}"; do
@@ -174,19 +189,11 @@ remove_owned_link "$STACK_REPO/bin/5stack" "$LEGACY_BIN_LINK" "$BACKUP_DIR/bin/5
 remove_legacy_link "$STACK_REPO" "$LEGACY_ROOT_LINK" "$LEGACY_BACKUP_DIR/root"
 
 if [[ ! -e "$LEGACY_BIN_LINK" && ! -L "$LEGACY_BIN_LINK" && ( -e "$LEGACY_BACKUP_DIR/bin/5stack" || -L "$LEGACY_BACKUP_DIR/bin/5stack" ) ]]; then
-  say_action "Restore $LEGACY_BACKUP_DIR/bin/5stack -> $LEGACY_BIN_LINK"
-  if ((!DRY_RUN)); then
-    mkdir -p -- "$BIN_DIR"
-    mv -- "$LEGACY_BACKUP_DIR/bin/5stack" "$LEGACY_BIN_LINK"
-  fi
+  restore_backup "$LEGACY_BACKUP_DIR/bin/5stack" "$LEGACY_BIN_LINK"
 fi
 
 if [[ ! -e "$AGENTS_DIR/AGENTS.md" && ! -L "$AGENTS_DIR/AGENTS.md" && ( -e "$LEGACY_BACKUP_DIR/AGENTS.md" || -L "$LEGACY_BACKUP_DIR/AGENTS.md" ) ]]; then
-  say_action "Restore $LEGACY_BACKUP_DIR/AGENTS.md -> $AGENTS_DIR/AGENTS.md"
-  if ((!DRY_RUN)); then
-    mkdir -p -- "$AGENTS_DIR"
-    mv -- "$LEGACY_BACKUP_DIR/AGENTS.md" "$AGENTS_DIR/AGENTS.md"
-  fi
+  restore_backup "$LEGACY_BACKUP_DIR/AGENTS.md" "$AGENTS_DIR/AGENTS.md"
 fi
 
-echo "Brigade-owned links removed. Non-Brigade paths were left unchanged."
+echo "Brigade-owned links and skill copies removed. Non-Brigade paths were left unchanged."

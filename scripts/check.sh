@@ -18,6 +18,7 @@ for required in \
   lib/worker_control.py \
   lib/updater.py \
   references/trust-handoff.md \
+  scripts/skill-copies.sh \
   scripts/worker.py \
   evals/scenarios.md; do
   [[ -f "$STACK_REPO/$required" ]] || fail "missing $required"
@@ -68,10 +69,11 @@ fi
 
 bash -n "$STACK_REPO/scripts/install.sh"
 bash -n "$STACK_REPO/scripts/uninstall.sh"
+bash -n "$STACK_REPO/scripts/skill-copies.sh"
 bash -n "$STACK_REPO/scripts/check.sh"
 bash -n "$STACK_REPO/bin/brigade"
 bash -n "$STACK_REPO/bin/5stack"
-python3 -m py_compile "$STACK_REPO/lib/worker_control.py" "$STACK_REPO/lib/updater.py" "$STACK_REPO/scripts/worker.py"
+python3 -m py_compile "$STACK_REPO/lib/worker_control.py" "$STACK_REPO/lib/updater.py" "$STACK_REPO/scripts/worker.py" "$STACK_REPO/skills/walkthrough/scripts/walkthrough.py"
 python3 -m unittest discover -s "$STACK_REPO/tests"
 
 CHECK_TMP=$(mktemp -d)
@@ -129,6 +131,16 @@ printf 'original T3 Antigravity instructions\n' > "$TEST_T3_CONFIG/AGENTS.md"
 ln -s "$STACK_REPO" "$TEST_AGENTS_DIR/5stack"
 ln -s "$STACK_REPO/skills/give-5stack-feedback" "$TEST_AGENTS_DIR/skills/give-5stack-feedback"
 ln -s "$STACK_REPO/bin/5stack" "$TEST_BIN_DIR/5stack"
+# An older Brigade version installed links. The installer must replace them without a backup.
+for skills_dir in "$TEST_AGENTS_DIR/skills" "$TEST_CLAUDE_DIR/skills" "$TEST_ANTIGRAVITY_DIR/skills"; do
+  ln -s "$STACK_REPO/skills/route" "$skills_dir/route"
+done
+mkdir "$TEST_AGENTS_DIR/skills/tdd" "$TEST_AGENTS_DIR/skills/unrelated"
+printf 'original tdd skill\n' > "$TEST_AGENTS_DIR/skills/tdd/SKILL.md"
+# Backups of links: one is broken, and one relative link works only from its original location.
+ln -s "$CHECK_TMP/missing/guide" "$TEST_AGENTS_DIR/skills/guide"
+ln -s unrelated "$TEST_AGENTS_DIR/skills/grilling"
+printf 'unrelated skill\n' > "$TEST_AGENTS_DIR/skills/unrelated/SKILL.md"
 
 bash "$STACK_REPO/scripts/install.sh" --yes --agents-dir "$TEST_AGENTS_DIR" --claude-dir "$TEST_CLAUDE_DIR" --antigravity-dir "$TEST_ANTIGRAVITY_DIR" --t3-dir "$TEST_T3_DIR" --bin-dir "$TEST_BIN_DIR" >/dev/null
 [[ -L "$TEST_AGENTS_DIR/AGENTS.md" ]] || fail "installer did not link AGENTS.md"
@@ -146,10 +158,36 @@ grep -q 'original feedback skill' "$TEST_AGENTS_DIR/skills/give-5stack-feedback"
 [[ -L "$TEST_BIN_DIR/brigade" ]] || fail "installer did not link the Brigade command"
 [[ -L "$TEST_BIN_DIR/5stack" ]] || fail "installer did not link the 5stack command"
 for skill in "${OWNED_SKILLS[@]}"; do
-  [[ -L "$TEST_AGENTS_DIR/skills/$skill" ]] || fail "installer did not link $skill"
-  [[ -L "$TEST_CLAUDE_DIR/skills/$skill" ]] || fail "installer did not link Claude skill $skill"
-  [[ -L "$TEST_ANTIGRAVITY_DIR/skills/$skill" ]] || fail "installer did not link Antigravity skill $skill"
+  for copy in "$TEST_AGENTS_DIR/skills/$skill" "$TEST_ANTIGRAVITY_DIR/skills/$skill"; do
+    [[ ! -L "$copy" && -f "$copy/.brigade-copy" ]] || fail "installer did not copy $copy"
+    diff -r -x .brigade-copy -x __pycache__ "$STACK_REPO/skills/$skill" "$copy" >/dev/null || fail "wrong contents in $copy"
+  done
+  [[ "$(readlink -f "$TEST_CLAUDE_DIR/skills/$skill")" == "$TEST_AGENTS_DIR/skills/$skill" ]] || fail "Claude skill $skill does not use the shared copy"
 done
+[[ ! -e "$TEST_AGENTS_DIR/brigade-backups/v1/skills/route" && ! -L "$TEST_AGENTS_DIR/brigade-backups/v1/skills/route" ]] || fail "installer backed up its own skill link"
+grep -q 'original tdd skill' "$TEST_AGENTS_DIR/brigade-backups/v1/skills/tdd/SKILL.md" || fail "installer did not back up the original skill"
+
+TEST_PATHS=(--agents-dir "$TEST_AGENTS_DIR" --claude-dir "$TEST_CLAUDE_DIR" --antigravity-dir "$TEST_ANTIGRAVITY_DIR" --t3-dir "$TEST_T3_DIR" --bin-dir "$TEST_BIN_DIR")
+installed_state() {
+  (cd "$CHECK_TMP" && find upgrade-* bin \( -type f -exec sha256sum {} + \) -o \( -type l -printf '%p -> %l\n' \) | sort)
+}
+before=$(installed_state)
+bash "$STACK_REPO/scripts/install.sh" --yes "${TEST_PATHS[@]}" >/dev/null || fail "second installation failed"
+bash "$STACK_REPO/scripts/uninstall.sh" --dry-run "${TEST_PATHS[@]}" >/dev/null || fail "uninstaller dry run failed"
+[[ "$(installed_state)" == "$before" ]] || fail "a second installation or a dry run changed files"
+
+printf 'my edit\n' >> "$TEST_AGENTS_DIR/skills/route/SKILL.md"
+before=$(installed_state)
+for script in "install.sh --yes" "uninstall.sh"; do
+  # shellcheck disable=SC2086
+  if output=$(bash "$STACK_REPO"/scripts/$script "${TEST_PATHS[@]}" 2>&1); then
+    fail "$script did not stop for an edited skill copy"
+  fi
+  grep -qF "$TEST_AGENTS_DIR/skills/route" <<< "$output" || fail "$script did not name the edited skill copy"
+  [[ "$(installed_state)" == "$before" ]] || fail "$script changed files after it found an edited skill copy"
+done
+rm -rf -- "$TEST_AGENTS_DIR/skills/route"
+bash "$STACK_REPO/scripts/install.sh" --yes "${TEST_PATHS[@]}" >/dev/null || fail "installer did not replace a deleted skill copy"
 
 bash "$STACK_REPO/scripts/uninstall.sh" --agents-dir "$TEST_AGENTS_DIR" --claude-dir "$TEST_CLAUDE_DIR" --antigravity-dir "$TEST_ANTIGRAVITY_DIR" --t3-dir "$TEST_T3_DIR" --bin-dir "$TEST_BIN_DIR" >/dev/null
 [[ -f "$TEST_AGENTS_DIR/AGENTS.md" ]] || fail "uninstaller did not restore AGENTS.md"
@@ -160,6 +198,12 @@ grep -q 'original T3 Antigravity instructions' "$TEST_T3_CONFIG/AGENTS.md" || fa
 [[ -f "$TEST_AGENTS_DIR/5stack" ]] || fail "uninstaller removed restored legacy root"
 [[ ! -e "$TEST_BIN_DIR/brigade" && ! -L "$TEST_BIN_DIR/brigade" ]] || fail "uninstaller left the Brigade command"
 [[ -f "$TEST_BIN_DIR/5stack" ]] || fail "uninstaller did not restore legacy 5stack command"
+grep -q 'original tdd skill' "$TEST_AGENTS_DIR/skills/tdd/SKILL.md" || fail "uninstaller did not restore the original skill"
+rm -rf -- "$TEST_AGENTS_DIR/skills/tdd"
+[[ -L "$TEST_AGENTS_DIR/brigade-backups/v1/skills/guide" ]] || fail "uninstaller did not keep a broken link in the backups"
+[[ "$(readlink "$TEST_AGENTS_DIR/skills/grilling")" == unrelated ]] || fail "uninstaller did not restore a working relative link"
+rm -- "$TEST_AGENTS_DIR/skills/grilling"
+grep -q 'unrelated skill' "$TEST_AGENTS_DIR/skills/unrelated/SKILL.md" || fail "uninstaller changed an unrelated skill"
 for skill in "${OWNED_SKILLS[@]}"; do
   [[ ! -e "$TEST_AGENTS_DIR/skills/$skill" && ! -L "$TEST_AGENTS_DIR/skills/$skill" ]] || fail "uninstaller left $skill"
   [[ ! -e "$TEST_CLAUDE_DIR/skills/$skill" && ! -L "$TEST_CLAUDE_DIR/skills/$skill" ]] || fail "uninstaller left Claude skill $skill"
@@ -170,5 +214,19 @@ grep -q 'original Claude instructions' "$TEST_CLAUDE_DIR/CLAUDE.md" || fail "wro
 grep -q 'original Antigravity instructions' "$TEST_ANTIGRAVITY_DIR/AGENTS.md" || fail "wrong Antigravity AGENTS.md restored"
 grep -q 'original feedback skill' "$TEST_AGENTS_DIR/skills/give-5stack-feedback" || fail "uninstaller changed restored legacy feedback backup"
 grep -q 'original 5stack command' "$TEST_BIN_DIR/5stack" || fail "uninstaller restored wrong 5stack command backup"
+
+# Antigravity's skills folder can be a link to the shared skills folder.
+SHARED_DIR="$CHECK_TMP/shared"
+SHARED_PATHS=(--agents-dir "$SHARED_DIR/agents" --claude-dir "$SHARED_DIR/claude" --antigravity-dir "$SHARED_DIR/antigravity" --t3-dir "$SHARED_DIR/t3" --bin-dir "$SHARED_DIR/bin")
+mkdir -p "$SHARED_DIR/agents/skills" "$SHARED_DIR/claude/skills" "$SHARED_DIR/antigravity"
+ln -s "$SHARED_DIR/agents/skills" "$SHARED_DIR/antigravity/skills"
+ln -s "$STACK_REPO/skills/route" "$SHARED_DIR/agents/skills/route"
+ln -s ../../agents/skills/route "$SHARED_DIR/claude/skills/route"
+bash "$STACK_REPO/scripts/install.sh" --yes "${SHARED_PATHS[@]}" >/dev/null || fail "installer failed with a shared skills folder"
+[[ -f "$SHARED_DIR/antigravity/skills/route/.brigade-copy" ]] || fail "Antigravity does not see the shared skill copy"
+[[ "$(readlink "$SHARED_DIR/claude/skills/route")" == ../../agents/skills/route ]] || fail "installer replaced a correct Claude link"
+bash "$STACK_REPO/scripts/uninstall.sh" "${SHARED_PATHS[@]}" >/dev/null || fail "uninstaller failed with a shared skills folder"
+[[ -z "$(ls -A "$SHARED_DIR/agents/skills" "$SHARED_DIR/claude/skills" | grep -v ':$' | grep . || true)" ]] || fail "uninstaller left shared skills"
+[[ -L "$SHARED_DIR/antigravity/skills" ]] || fail "uninstaller removed Antigravity's skills folder link"
 
 echo "Brigade static and installer checks passed."

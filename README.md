@@ -17,6 +17,7 @@ Brigade gives Expo room to investigate, implement, and verify routine work. Its 
 
 - `/route`: recommend the smallest sufficient workflow.
 - `$delegate`: recommend and, after explicit approval, dispatch one bounded coding worker.
+- `/walkthrough [pull request, branch or nothing]`: explain one diff as a short visual page. With no argument, it uses the uncommitted changes.
 - `/give-brigade-feedback <text>`: correct the current work and draft a feedback handoff.
 - `/review-brigade-feedback`: investigate a pasted feedback handoff in this repository.
 - `/reflect-brigade`: inspect the current session and draft useful feedback handoffs.
@@ -34,7 +35,7 @@ bash scripts/check.sh
 bash scripts/install.sh
 ```
 
-The installer links the repository at `~/.agents/brigade`, then links Brigade-owned instructions and skills into `~/.agents`, `~/.claude`, and Antigravity's `~/.gemini/config`. T3 Code runs Antigravity with its own config folder under `~/.t3/userdata/providers/antigravity/`, so the installer also links the global instructions into each existing folder there. Re-run the installer after T3 Code creates a new Antigravity provider. It installs `brigade` into `~/.local/bin` and keeps `5stack` as a temporary compatibility alias. Existing worker history remains in the old state path when present, and existing `5stack-backups` remain available for safe restoration. Before creating or replacing global instructions, it shows the change and asks for confirmation before making any changes. When replacing an existing path, it also shows its backup path. It backs up conflicting files and does not remove unrelated skills. Start a fresh agent session after installation.
+The installer links the repository at `~/.agents/brigade`, then links Brigade-owned instructions into `~/.agents`, `~/.claude`, and Antigravity's `~/.gemini/config`. It copies each skill into `~/.agents/skills`, because Cursor in T3 Code and Antigravity do not load skills that are links to this repository. Claude Code uses links to those copies. Antigravity gets its own copies unless its skills folder is a link to `~/.agents/skills`. T3 Code runs Antigravity with its own config folder under `~/.t3/userdata/providers/antigravity/`, so the installer also links the global instructions into each existing folder there. Re-run the installer after T3 Code creates a new Antigravity provider. It installs `brigade` into `~/.local/bin` and keeps `5stack` as a temporary compatibility alias. Existing worker history remains in the old state path when present, and existing `5stack-backups` remain available for safe restoration. Before creating or replacing global instructions, it shows the change and asks for confirmation before making any changes. When replacing an existing path, it also shows its backup path. It backs up conflicting files and does not remove unrelated skills. Start a fresh agent session after installation.
 
 Worker backends are optional. Check them with:
 
@@ -56,11 +57,13 @@ bash scripts/install.sh --dry-run
 
 Use `--claude-dir PATH`, `--antigravity-dir PATH`, or `--t3-dir PATH` to select the Claude Code, Antigravity, or T3 Code data directory for tests or another installation location.
 
-To remove Brigade-owned links and restore safe backups:
+To remove Brigade-owned links and skill copies and restore safe backups:
 
 ```bash
 bash scripts/uninstall.sh
 ```
+
+Each skill copy contains a `.brigade-copy` file that records its original contents. The uninstaller removes only folders with this file. If a backup is a link to a path that no longer exists, the uninstaller leaves it in the backup folder and reports it. If you edited a copy, the installer and the uninstaller stop before they change anything and name the folder. Make skill changes in this repository, then run `bash scripts/install.sh` to refresh the copies.
 
 Run the uninstaller before moving this repository. If it was already moved, restore the old path temporarily or inspect and remove the broken Brigade links manually. The uninstaller deliberately leaves links it cannot prove belong to the current checkout.
 
@@ -72,9 +75,11 @@ After the first installation of a version that includes the updater, run:
 brigade update
 ```
 
-The command updates the checkout used by the installed links, regardless of your current directory. It requires a clean `master` branch and fetches `origin/master`. It checks the fetched revision with `bash scripts/check.sh` in a temporary checkout before advancing the installed checkout. It stops for local edits, unfinished Git operations, local commits outside `origin/master`, or failed checks. It does not stash edits, reset files, or merge diverging history.
+The command updates the checkout used by the installation, regardless of your current directory. It requires a clean `master` branch and fetches `origin/master`. It checks the fetched revision with `bash scripts/check.sh` in a temporary checkout before advancing the installed checkout. It stops for local edits, unfinished Git operations, local commits outside `origin/master`, or failed checks. It does not stash edits, reset files, or merge diverging history.
 
-Existing command and skill links use the updated files. Start a fresh agent session to load updated instructions. If a change adds or removes installation links, run `bash scripts/install.sh` from the updated checkout to review those link changes.
+The `brigade` command and the global instructions are links, so they use the updated files. `brigade update` also refreshes the skill copies in the default locations. For other locations, run `bash scripts/install.sh` with your paths. Start a fresh agent session to load updated instructions. If a change adds or removes other installation links, run `bash scripts/install.sh` from the updated checkout to review those link changes.
+
+If your installed skills are links from an older version, run `bash scripts/install.sh` once to replace them with copies.
 
 Older installations need one manual Git update before `brigade update` is available. Save local edits before updating the installation checkout with `git pull --ff-only`.
 
