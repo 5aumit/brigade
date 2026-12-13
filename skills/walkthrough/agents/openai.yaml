@@ -1,0 +1,4 @@
+interface:
+  display_name: "Walkthrough"
+  short_description: "Explain one diff as a short visual page"
+  default_prompt: "Use $walkthrough to explain my uncommitted changes."

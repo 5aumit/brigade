@@ -11,6 +11,7 @@ to-tickets
 implement
 code-review
 manual-review
+walkthrough
 tdd
 diagnosing-bugs
 domain-modeling

@@ -17,6 +17,7 @@ Brigade gives Expo room to investigate, implement, and verify routine work. Its 
 
 - `/route`: recommend the smallest sufficient workflow.
 - `$delegate`: recommend and, after explicit approval, dispatch one bounded coding worker.
+- `/walkthrough [pull request, branch or nothing]`: explain one diff as a short visual page. With no argument, it uses the uncommitted changes.
 - `/give-brigade-feedback <text>`: correct the current work and draft a feedback handoff.
 - `/review-brigade-feedback`: investigate a pasted feedback handoff in this repository.
 - `/reflect-brigade`: inspect the current session and draft useful feedback handoffs.

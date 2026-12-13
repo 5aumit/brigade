@@ -1,0 +1,110 @@
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills/walkthrough/scripts"))
+import walkthrough
+
+
+class WalkthroughTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.repo, self.out = Path(temporary.name, "shop"), Path(temporary.name, "out")
+        self.repo.mkdir()
+        self.git("init", "-q", "-b", "master")
+        (self.repo / "send.py").write_text("def send():\n    post()\n    return 1\n")
+        (self.repo / "sql.txt").write_text("-- old comment\nkeep\n")
+        self.git("add", "--all")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "Start")
+        (self.repo / "send.py").write_text("def send():\n    retry(post)  # </script>\n    return 1\n")
+        (self.repo / "sql.txt").write_text("keep\n")
+        (self.repo / "tests").mkdir()
+        (self.repo / "tests/new test.py").write_text("one\ntwo\n")
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.repo)
+
+    def git(self, *arguments):
+        subprocess.run(["git", *arguments], cwd=self.repo, check=True, capture_output=True)
+
+    def call(self, *arguments):
+        output, errors = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+            code = walkthrough.main([str(a) for a in arguments])
+        return code, output.getvalue(), errors.getvalue()
+
+    def spec(self, **changes):
+        area = {
+            "id": "send", "tile": "Send", "new": "tries again", "heading": "Send tries again", "line": "It retries.",
+            "picture": "<div class=bx>retry</div>",
+            "code": [{"say": "It retries.", "file": "send.py", "lines": "0-2"}],
+        }
+        area.update(changes.pop("area", {}))
+        spec = {"title": "Retry", "desc": "Retry.", "top": "table", "areas": [area],
+                "rest": [{"label": "Tests", "files": ["tests/*"]}], **changes}
+        (self.out / "spec.json").write_text(json.dumps(spec))
+        return self.call("build", self.out)
+
+    def page(self):
+        text = (self.out / "index.html").read_text()
+        line = next(line for line in text.splitlines() if line.startswith("const D="))
+        return text, json.loads(line[len("const D="):-1])
+
+    def test_worktree_page_copies_lines_and_counts_the_rest(self):
+        code, output, _ = self.call("diff", "worktree", "--out", self.out)
+        self.assertEqual(code, 0)
+        self.assertIn("+2 -0\ttests/new test.py", output)
+        # A removed line that starts with "-- " looks like a file header.
+        self.assertIn("+0 -1\tsql.txt", output)
+        self.assertEqual(self.spec()[0], 0)
+        text, data = self.page()
+        self.assertEqual((data["repo"], data["shown"], data["total"]), ("shop", 2, 5))
+        self.assertEqual(data["rest"], [["Tests", 2], ["Other changes", 1]])
+        self.assertEqual(data["areas"][0]["code"][0]["lines"][2], ["+", None, 2, "    retry(post)  # </script>"])
+        self.assertEqual(text.count("</script>"), 1)
+
+    def test_range_does_not_include_uncommitted_changes(self):
+        self.git("add", "send.py")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "Change")
+        _, output, _ = self.call("diff", "HEAD~1..HEAD", "--out", self.out)
+        self.assertEqual(output, "+1 -1\tsend.py\n")
+
+    def test_build_rejects_wrong_input(self):
+        self.call("diff", "worktree", "--out", self.out)
+        excerpt = {"say": "x", "file": "send.py"}
+        for changes, message in (
+            ({"area": {"code": [{**excerpt, "lines": "0-99"}]}}, "outside"),
+            ({"area": {"code": [{**excerpt, "lines": "0"}]}}, "no changed line"),
+            ({"area": {"code": [{**excerpt, "file": "no.py", "lines": "0"}]}}, "not in the diff"),
+            ({"area": {"picture": "<script>1</script>"}}, "scripts"),
+            ({"area": {"picture": "<img src=//example.invalid/a.png>"}}, "remote"),
+            ({"area": {"picture": "<img src=../a.png>"}}, "is not in"),
+            ({"area": {"picture": "<div class=bx g>ok</div>"}}, "put quotes"),
+            ({"top": "map", "map": [{"text": "Start", "col": 1, "row": 1}]}, "each area"),
+            ({"top": "map", "map": [{"text": "Start", "col": 1, "row": 1}, {"area": "send", "col": "1-2", "row": 1}]}, "same position"),
+            ({"top": "screens"}, "missing field 'thumb'"),
+        ):
+            with self.subTest(message):
+                code, _, errors = self.spec(**changes)
+                self.assertEqual(code, 1)
+                self.assertIn(message, errors)
+        self.assertFalse((self.out / "index.html").exists())
+
+    def test_map_gives_narrow_columns_to_end_points(self):
+        self.call("diff", "worktree", "--out", self.out)
+        code, _, errors = self.spec(top="map", map=[
+            {"text": "Order", "col": 1, "row": 1}, {"area": "send", "col": "2-3", "row": 1, "from": "left"}])
+        self.assertEqual((code, errors), (0, ""))
+        self.assertEqual(self.page()[1]["map"]["columns"], "78px minmax(0,1fr) minmax(0,1fr)")
+
+
+if __name__ == "__main__":
+    unittest.main()
