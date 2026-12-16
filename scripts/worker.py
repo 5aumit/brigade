@@ -82,8 +82,8 @@ def command_dispatch(args) -> int:
     state = control.load_state()
     backend_name = control.measure_stage("backend_discovery", lambda: control.discover_backend(args.backend), stages)
     profile = control.PROFILES.get(args.profile) if args.profile else None
-    harness = args.harness or (profile or {}).get("harness", "codex")
-    model = args.model or (profile or {}).get("model", "gpt-5.6-luna")
+    harness = args.harness or (profile or {}).get("harness", "agy")
+    model = args.model or (profile or {}).get("model", "gemini-4-neon")
     reasoning = args.reasoning or (profile or {}).get("reasoning", "medium")
     configuration = control.resolved_configuration(backend_name, harness, model, reasoning, args.profile)
 

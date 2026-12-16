@@ -25,18 +25,22 @@ from typing import Any
 ACTIVE_STATUSES = {"active", "blocked", "stopping", "unverifiable"}
 TERMINAL_STATUSES = {"completed", "failed", "stopped", "disappeared"}
 REASONING_LEVELS = {"low", "medium", "high", "xhigh", "max", "ultra"}
-HARNESSES = {"codex", "cursor", "claude"}
+HARNESSES = {"agy", "claude", "cursor", "codex"}
 
 # Profiles are data, not backend behavior.  Add a model here without changing
 # worker lifecycle code. Models use identifiers accepted by the selected harness.
 PROFILES = {
-    "codex-luna-medium": {
-        "harness": "codex", "model": "gpt-5.6-luna", "reasoning": "medium",
-        "description": "Localized work with straightforward verification.",
+    "agy-neon-medium": {
+        "harness": "agy", "model": "gemini-4-neon", "reasoning": "medium",
+        "description": "Default coding worker for localized work with straightforward verification.",
     },
-    "codex-terra-high": {
-        "harness": "codex", "model": "gpt-5.6-terra", "reasoning": "high",
+    "claude-opus-high": {
+        "harness": "claude", "model": "claude-opus-5-5", "reasoning": "high",
         "description": "Higher implementation judgment or verification uncertainty.",
+    },
+    "cursor-astra-high": {
+        "harness": "cursor", "model": "gpt-6.3-astra", "reasoning": "high",
+        "description": "Alternative model family via Cursor (Grok Build).",
     },
 }
 
@@ -253,7 +257,7 @@ def choose_profile(
     if any(value is None for value in factors):
         raise WorkerError("Complexity, uncertainty, verification, and judgment must be low, moderate, high, straightforward, or hard")
     score = assurance_score + sum(factors)
-    profile_name = "codex-terra-high" if score >= 5 or assurance_score == 2 else "codex-luna-medium"
+    profile_name = "claude-opus-high" if score >= 5 or assurance_score == 2 else "agy-neon-medium"
     profile = dict(PROFILES[profile_name])
     profile["name"] = profile_name
     profile["reason"] = profile["description"]
@@ -277,6 +281,8 @@ def herdr_agent_start_tail(config: dict[str, Any]) -> list[str]:
         return ["--kind", "cursor", "--", "--model", config["model"]]
     if harness == "claude":
         return ["--kind", "claude", "--", "--model", config["model"], "--effort", config["reasoning"]]
+    if harness == "agy":
+        return ["--kind", "agy", "--", "--model", config["model"], "--effort", config["reasoning"]]
     raise WorkerError(f"Harness is not supported in v0: {harness}")
 
 

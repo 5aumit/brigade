@@ -17,7 +17,7 @@ The footer counts the changed lines that the page leaves out.
 
 ## 1. Get the diff
 
-Use the diff that the Chef names. If the Chef names none, use the uncommitted changes. If there are none, use the current branch against its base. Say which diff you used.
+Use the diff that the Chef names. If the Chef names none, use the uncommitted changes. If there are none, use the current branch against its base (`base...HEAD`). If the Chef asks for "latest changes" on a clean branch with multiple commits, state the exact commit range you chose up front (defaulting to the full branch `base...HEAD` unless the conversation clearly scopes to the last commit). Always say which diff you used.
 
 Make a temporary directory outside the repository. Run the script from inside the repository. `SKILL_DIR` is the directory of this file.
 
