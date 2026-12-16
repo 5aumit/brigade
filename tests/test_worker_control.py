@@ -63,13 +63,13 @@ class WorkerControlTests(unittest.TestCase):
     def test_profile_selection_considers_multiple_factors(self):
         simple = control.choose_profile("STANDARD", "low", "low", "straightforward", "low")
         difficult = control.choose_profile("STANDARD", "high", "high", "hard", "high")
-        self.assertEqual(simple["name"], "codex-luna-medium")
-        self.assertEqual(difficult["name"], "codex-terra-high")
+        self.assertEqual(simple["name"], "agy-neon-medium")
+        self.assertEqual(difficult["name"], "claude-opus-high")
         self.assertEqual(difficult["reasoning"], "high")
 
     def test_configuration_preserves_selected_values(self):
-        config = control.resolved_configuration("orca", "codex", "gpt-5.6-terra", "high", "codex-terra-high")
-        self.assertEqual(config, {"backend": "orca", "harness": "codex", "model": "gpt-5.6-terra", "reasoning": "high", "profile": "codex-terra-high"})
+        config = control.resolved_configuration("orca", "claude", "claude-opus-5-5", "high", "claude-opus-high")
+        self.assertEqual(config, {"backend": "orca", "harness": "claude", "model": "claude-opus-5-5", "reasoning": "high", "profile": "claude-opus-high"})
         cursor = control.resolved_configuration("orca", "cursor", "composer-2.5", "low", None)
         self.assertEqual(cursor["harness"], "cursor")
         self.assertEqual(cursor["model"], "composer-2.5")
@@ -82,6 +82,8 @@ class WorkerControlTests(unittest.TestCase):
         codex = control.herdr_agent_start_tail({"model": "gpt-5.6-luna", "reasoning": "medium"})
         self.assertEqual(codex[:2], ["--kind", "codex"])
         self.assertIn("model_reasoning_effort", " ".join(codex))
+        agy = control.herdr_agent_start_tail({"harness": "agy", "model": "gemini-4-neon", "reasoning": "medium"})
+        self.assertEqual(agy, ["--kind", "agy", "--", "--model", "gemini-4-neon", "--effort", "medium"])
 
     def test_worker_title_slug(self):
         self.assertEqual(control.worker_title_slug("Add Claude Code support"), "add-claude-code-support")
@@ -533,7 +535,7 @@ class WorkerControlTests(unittest.TestCase):
         choices = "{low,moderate,high,straightforward,hard}"
         self.assertEqual(help_text.count(choices), 8)
         self.assertNotIn("medium", help_text)
-        self.assertEqual(control.choose_profile("STANDARD", "moderate", "moderate", "moderate", "moderate")["name"], "codex-terra-high")
+        self.assertEqual(control.choose_profile("STANDARD", "moderate", "moderate", "moderate", "moderate")["name"], "claude-opus-high")
         with self.assertRaisesRegex(control.WorkerError, "must be"):
             control.choose_profile("STANDARD", "medium", "low", "straightforward", "low")
 

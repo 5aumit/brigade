@@ -5,13 +5,14 @@ SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 STACK_REPO=$(dirname -- "$SCRIPT_DIR")
 AGENTS_DIR="${HOME}/.agents"
 CLAUDE_DIR="${HOME}/.claude"
+CURSOR_DIR="${HOME}/.cursor"
 ANTIGRAVITY_DIR="${HOME}/.gemini/config"
 T3_DIR="${HOME}/.t3/userdata"
 BIN_DIR="${HOME}/.local/bin"
 DRY_RUN=0
 
 usage() {
-  echo "Usage: $0 [--dry-run] [--agents-dir PATH] [--claude-dir PATH] [--antigravity-dir PATH] [--t3-dir PATH] [--bin-dir PATH]"
+  echo "Usage: $0 [--dry-run] [--agents-dir PATH] [--claude-dir PATH] [--cursor-dir PATH] [--antigravity-dir PATH] [--t3-dir PATH] [--bin-dir PATH]"
 }
 
 while (($#)); do
@@ -28,6 +29,11 @@ while (($#)); do
     --claude-dir)
       [[ $# -ge 2 ]] || { usage >&2; exit 2; }
       CLAUDE_DIR=$2
+      shift 2
+      ;;
+    --cursor-dir)
+      [[ $# -ge 2 ]] || { usage >&2; exit 2; }
+      CURSOR_DIR=$2
       shift 2
       ;;
     --antigravity-dir)
@@ -58,6 +64,7 @@ done
 
 BACKUP_DIR="$AGENTS_DIR/brigade-backups/v1"
 CLAUDE_BACKUP_DIR="$CLAUDE_DIR/brigade-backups/v1"
+CURSOR_BACKUP_DIR="$CURSOR_DIR/brigade-backups/v1"
 ANTIGRAVITY_BACKUP_DIR="$ANTIGRAVITY_DIR/brigade-backups/v1"
 LEGACY_BACKUP_DIR="$AGENTS_DIR/5stack-backups/v1"
 SKILLS_DIR="$AGENTS_DIR/skills"
@@ -98,6 +105,18 @@ restore_backup() {
     mkdir -p -- "$(dirname -- "$target_path")"
     mv -- "$backup_path" "$target_path"
   fi
+}
+
+remove_cursor_rule() {
+  local target_path=$1 backup_path=$2
+  if [[ -f "$target_path" && ! -L "$target_path" ]] && grep -qx 'description: Brigade global agent instructions' "$target_path"; then
+    say_action "Remove Brigade Cursor rule $target_path"
+    ((!DRY_RUN)) && rm -- "$target_path"
+  elif [[ -e "$target_path" || -L "$target_path" ]]; then
+    echo "Leave non-Brigade Cursor rule unchanged: $target_path"
+    return
+  fi
+  restore_backup "$backup_path" "$target_path"
 }
 
 remove_owned_link() {
@@ -179,6 +198,7 @@ done
 
 remove_owned_link "$STACK_REPO/AGENTS.md" "$AGENTS_DIR/AGENTS.md" "$BACKUP_DIR/AGENTS.md"
 remove_owned_link "$STACK_REPO/AGENTS.md" "$CLAUDE_DIR/CLAUDE.md" "$CLAUDE_BACKUP_DIR/CLAUDE.md"
+remove_cursor_rule "$CURSOR_DIR/rules/brigade.mdc" "$CURSOR_BACKUP_DIR/rules/brigade.mdc"
 remove_owned_link "$STACK_REPO/AGENTS.md" "$ANTIGRAVITY_DIR/AGENTS.md" "$ANTIGRAVITY_BACKUP_DIR/AGENTS.md"
 for config in "${T3_ANTIGRAVITY_CONFIGS[@]}"; do
   remove_owned_link "$STACK_REPO/AGENTS.md" "$config/AGENTS.md" "$BACKUP_DIR/t3-antigravity/$(basename -- "$(dirname -- "$config")")/AGENTS.md"

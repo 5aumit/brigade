@@ -5,6 +5,7 @@ SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 STACK_REPO=$(dirname -- "$SCRIPT_DIR")
 AGENTS_DIR="${HOME}/.agents"
 CLAUDE_DIR="${HOME}/.claude"
+CURSOR_DIR="${HOME}/.cursor"
 ANTIGRAVITY_DIR="${HOME}/.gemini/config"
 T3_DIR="${HOME}/.t3/userdata"
 BIN_DIR="${HOME}/.local/bin"
@@ -13,7 +14,7 @@ ASSUME_YES=0
 SKILLS_ONLY=0
 
 usage() {
-  echo "Usage: $0 [--dry-run] [--yes] [--skills-only] [--agents-dir PATH] [--claude-dir PATH] [--antigravity-dir PATH] [--t3-dir PATH] [--bin-dir PATH]"
+  echo "Usage: $0 [--dry-run] [--yes] [--skills-only] [--agents-dir PATH] [--claude-dir PATH] [--cursor-dir PATH] [--antigravity-dir PATH] [--t3-dir PATH] [--bin-dir PATH]"
 }
 
 while (($#)); do
@@ -38,6 +39,11 @@ while (($#)); do
     --claude-dir)
       [[ $# -ge 2 ]] || { usage >&2; exit 2; }
       CLAUDE_DIR=$2
+      shift 2
+      ;;
+    --cursor-dir)
+      [[ $# -ge 2 ]] || { usage >&2; exit 2; }
+      CURSOR_DIR=$2
       shift 2
       ;;
     --antigravity-dir)
@@ -71,6 +77,7 @@ git -C "$STACK_REPO" rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "
 
 BACKUP_DIR="$AGENTS_DIR/brigade-backups/v1"
 CLAUDE_BACKUP_DIR="$CLAUDE_DIR/brigade-backups/v1"
+CURSOR_BACKUP_DIR="$CURSOR_DIR/brigade-backups/v1"
 ANTIGRAVITY_BACKUP_DIR="$ANTIGRAVITY_DIR/brigade-backups/v1"
 LEGACY_BACKUP_DIR="$AGENTS_DIR/5stack-backups/v1"
 SKILLS_DIR="$AGENTS_DIR/skills"
@@ -88,6 +95,7 @@ LEGACY_ROOT_LINK="$AGENTS_DIR/5stack"
 LEGACY_BIN_LINK="$BIN_DIR/5stack"
 mapfile -t OWNED_SKILLS < "$STACK_REPO/skills/owned.txt"
 LEGACY_SKILLS=(5stack-setup feedback reflect give-5stack-feedback reflect-5stack review-5stack-feedback)
+RETIRED_SKILLS=(brainstorming diagnosing-bugs domain-modeling give-brigade-feedback grill-with-docs grilling guide manual-review tdd to-spec to-tickets)
 
 source "$SCRIPT_DIR/skill-copies.sh"
 
@@ -131,6 +139,66 @@ confirm_global_installation() {
     echo "Installation cancelled."
     exit 1
   }
+}
+
+is_brigade_cursor_rule() {
+  local target_path=$1
+  [[ -f "$target_path" && ! -L "$target_path" ]] && grep -qx 'description: Brigade global agent instructions' "$target_path"
+}
+
+cursor_rule_content() {
+  printf '%s\n\n' '---
+description: Brigade global agent instructions
+alwaysApply: true
+---'
+  cat -- "$STACK_REPO/AGENTS.md"
+}
+
+confirm_cursor_rule() {
+  local target_path=$1 backup_path=$2 response has_existing=0
+  if is_brigade_cursor_rule "$target_path"; then
+    return
+  fi
+  if [[ -e "$target_path" || -L "$target_path" ]]; then
+    has_existing=1
+  fi
+  if ((DRY_RUN || ASSUME_YES)); then
+    return
+  fi
+  [[ -t 0 ]] || {
+    echo "Refusing to install Cursor global instructions at $target_path without confirmation. Re-run interactively or pass --yes." >&2
+    exit 1
+  }
+  if ((has_existing)); then
+    echo "Brigade will replace $target_path with generated Cursor global instructions."
+    echo "The current path will be moved to $backup_path."
+  else
+    echo "Brigade will create $target_path with generated Cursor global instructions."
+  fi
+  read -r -p "Continue? [y/N] " response
+  [[ "$response" =~ ^[Yy]([Ee][Ss])?$ ]] || {
+    echo "Installation cancelled."
+    exit 1
+  }
+}
+
+install_cursor_rule() {
+  local target_path=$1 backup_path=$2 expected temporary
+  expected=$(cursor_rule_content)
+  if [[ -f "$target_path" && ! -L "$target_path" ]] && [[ "$(cat -- "$target_path")" == "$expected" ]]; then
+    echo "Already installed: $target_path"
+    return
+  fi
+  if [[ -e "$target_path" || -L "$target_path" ]] && ! is_brigade_cursor_rule "$target_path"; then
+    back_up "$target_path" "$backup_path"
+  fi
+  say_action "Write Cursor global rule $target_path"
+  if ((!DRY_RUN)); then
+    mkdir -p -- "$(dirname -- "$target_path")"
+    temporary="$(dirname -- "$target_path")/.brigade-rule.tmp"
+    printf '%s\n' "$expected" > "$temporary"
+    mv -- "$temporary" "$target_path"
+  fi
 }
 
 install_link() {
@@ -229,8 +297,34 @@ install_shared_skill_link() {
   fi
 }
 
+remove_retired_skill() {
+  local skill=$1 target_path=$2 expected_repo expected_shared actual
+  expected_repo=$(readlink -m -- "$STACK_REPO/skills/$skill")
+  expected_shared=$(readlink -m -- "$SKILLS_DIR/$skill")
+
+  if is_skill_copy "$target_path"; then
+    say_action "Remove retired Brigade skill copy $target_path"
+    ((DRY_RUN)) || rm -rf -- "$target_path"
+  elif [[ -L "$target_path" ]]; then
+    actual=$(readlink -m -- "$target_path")
+    if [[ "$actual" == "$expected_repo" || "$actual" == "$expected_shared" ]]; then
+      say_action "Remove retired Brigade skill link $target_path"
+      ((DRY_RUN)) || rm -- "$target_path"
+    fi
+  fi
+}
+
 install_skills() {
   local skill
+  for skill in "${RETIRED_SKILLS[@]}"; do
+    if ! same_path "$CLAUDE_SKILLS_DIR" "$SKILLS_DIR"; then
+      remove_retired_skill "$skill" "$CLAUDE_SKILLS_DIR/$skill"
+    fi
+    if ! same_path "$ANTIGRAVITY_SKILLS_DIR" "$SKILLS_DIR"; then
+      remove_retired_skill "$skill" "$ANTIGRAVITY_SKILLS_DIR/$skill"
+    fi
+    remove_retired_skill "$skill" "$SKILLS_DIR/$skill"
+  done
   for skill in "${OWNED_SKILLS[@]}"; do
     install_skill_copy "$skill" "$SKILLS_DIR/$skill" "$BACKUP_DIR/skills/$skill"
     # These folders can be links to the shared skills folder.
@@ -276,6 +370,7 @@ fi
 
 confirm_global_installation "$AGENTS_DIR/AGENTS.md" "$STACK_REPO/AGENTS.md" "$BACKUP_DIR/AGENTS.md"
 confirm_global_installation "$CLAUDE_DIR/CLAUDE.md" "$STACK_REPO/AGENTS.md" "$CLAUDE_BACKUP_DIR/CLAUDE.md"
+confirm_cursor_rule "$CURSOR_DIR/rules/brigade.mdc" "$CURSOR_BACKUP_DIR/rules/brigade.mdc"
 confirm_global_installation "$ANTIGRAVITY_DIR/AGENTS.md" "$STACK_REPO/AGENTS.md" "$ANTIGRAVITY_BACKUP_DIR/AGENTS.md"
 for config in "${T3_ANTIGRAVITY_CONFIGS[@]}"; do
   confirm_global_installation "$config/AGENTS.md" "$STACK_REPO/AGENTS.md" "$BACKUP_DIR/t3-antigravity/$(basename -- "$(dirname -- "$config")")/AGENTS.md"
@@ -291,6 +386,7 @@ done
 install_link "$STACK_REPO" "$ROOT_LINK" "$BACKUP_DIR/root"
 install_link "$STACK_REPO/AGENTS.md" "$AGENTS_DIR/AGENTS.md" "$BACKUP_DIR/AGENTS.md"
 install_link "$STACK_REPO/AGENTS.md" "$CLAUDE_DIR/CLAUDE.md" "$CLAUDE_BACKUP_DIR/CLAUDE.md"
+install_cursor_rule "$CURSOR_DIR/rules/brigade.mdc" "$CURSOR_BACKUP_DIR/rules/brigade.mdc"
 install_link "$STACK_REPO/AGENTS.md" "$ANTIGRAVITY_DIR/AGENTS.md" "$ANTIGRAVITY_BACKUP_DIR/AGENTS.md"
 for config in "${T3_ANTIGRAVITY_CONFIGS[@]}"; do
   install_link "$STACK_REPO/AGENTS.md" "$config/AGENTS.md" "$BACKUP_DIR/t3-antigravity/$(basename -- "$(dirname -- "$config")")/AGENTS.md"

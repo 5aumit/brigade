@@ -1,6 +1,0 @@
-interface:
-  display_name: "Give Brigade Feedback"
-  short_description: "Correct the work and draft a feedback handoff"
-  default_prompt: "Use $give-brigade-feedback for this feedback about Brigade: "
-policy:
-  allow_implicit_invocation: false

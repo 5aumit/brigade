@@ -40,7 +40,7 @@ done
 duplicates=$(printf '%s\n' "${skill_names[@]}" | sort | uniq -d)
 [[ -z "$duplicates" ]] || fail "duplicate skill names: $duplicates"
 
-for skill in give-brigade-feedback reflect-brigade review-brigade-feedback; do
+for skill in reflect-brigade review-brigade-feedback; do
   skill_file="$STACK_REPO/skills/$skill/SKILL.md"
   ui_file="$STACK_REPO/skills/$skill/agents/openai.yaml"
   grep -qx 'disable-model-invocation: true' "$skill_file" || fail "$skill must require explicit invocation"
@@ -85,6 +85,7 @@ trap 'rm -rf -- "$CHECK_TMP"' EXIT
 
 TEST_AGENTS_DIR="$CHECK_TMP/upgrade-agents"
 TEST_CLAUDE_DIR="$CHECK_TMP/upgrade-claude"
+TEST_CURSOR_DIR="$CHECK_TMP/upgrade-cursor"
 TEST_ANTIGRAVITY_DIR="$CHECK_TMP/upgrade-antigravity"
 TEST_T3_DIR="$CHECK_TMP/upgrade-t3"
 TEST_T3_CONFIG="$TEST_T3_DIR/providers/antigravity/instance-a/config"
@@ -92,21 +93,25 @@ TEST_BIN_DIR="$CHECK_TMP/bin"
 
 EMPTY_AGENTS_DIR="$CHECK_TMP/empty-agents"
 EMPTY_CLAUDE_DIR="$CHECK_TMP/empty-claude"
+EMPTY_CURSOR_DIR="$CHECK_TMP/empty-cursor"
 EMPTY_ANTIGRAVITY_DIR="$CHECK_TMP/empty-antigravity"
 EMPTY_T3_DIR="$CHECK_TMP/empty-t3"
 EMPTY_T3_CONFIG="$EMPTY_T3_DIR/providers/antigravity/instance-a/config"
 mkdir -p "$EMPTY_T3_CONFIG"
 FRESH_BIN_DIR="$CHECK_TMP/fresh-bin"
-if bash "$STACK_REPO/scripts/install.sh" --agents-dir "$EMPTY_AGENTS_DIR" --claude-dir "$EMPTY_CLAUDE_DIR" --antigravity-dir "$EMPTY_ANTIGRAVITY_DIR" --t3-dir "$EMPTY_T3_DIR" --bin-dir "$FRESH_BIN_DIR" >/dev/null 2>&1; then
+if bash "$STACK_REPO/scripts/install.sh" --agents-dir "$EMPTY_AGENTS_DIR" --claude-dir "$EMPTY_CLAUDE_DIR" --cursor-dir "$EMPTY_CURSOR_DIR" --antigravity-dir "$EMPTY_ANTIGRAVITY_DIR" --t3-dir "$EMPTY_T3_DIR" --bin-dir "$FRESH_BIN_DIR" >/dev/null 2>&1; then
   fail "installer created AGENTS.md without confirmation"
 fi
 [[ ! -e "$EMPTY_AGENTS_DIR/AGENTS.md" && ! -L "$EMPTY_AGENTS_DIR/AGENTS.md" ]] || fail "installer changed empty agents directory without confirmation"
 [[ ! -e "$EMPTY_CLAUDE_DIR/CLAUDE.md" && ! -L "$EMPTY_CLAUDE_DIR/CLAUDE.md" ]] || fail "installer changed empty Claude directory without confirmation"
+[[ ! -e "$EMPTY_CURSOR_DIR/rules/brigade.mdc" && ! -L "$EMPTY_CURSOR_DIR/rules/brigade.mdc" ]] || fail "installer changed empty Cursor directory without confirmation"
 [[ ! -e "$EMPTY_ANTIGRAVITY_DIR/AGENTS.md" && ! -L "$EMPTY_ANTIGRAVITY_DIR/AGENTS.md" ]] || fail "installer changed empty Antigravity directory without confirmation"
 [[ ! -e "$EMPTY_T3_CONFIG/AGENTS.md" && ! -L "$EMPTY_T3_CONFIG/AGENTS.md" ]] || fail "installer changed T3 Antigravity config without confirmation"
-bash "$STACK_REPO/scripts/install.sh" --yes --agents-dir "$EMPTY_AGENTS_DIR" --claude-dir "$EMPTY_CLAUDE_DIR" --antigravity-dir "$EMPTY_ANTIGRAVITY_DIR" --t3-dir "$EMPTY_T3_DIR" --bin-dir "$FRESH_BIN_DIR" >/dev/null
+bash "$STACK_REPO/scripts/install.sh" --yes --agents-dir "$EMPTY_AGENTS_DIR" --claude-dir "$EMPTY_CLAUDE_DIR" --cursor-dir "$EMPTY_CURSOR_DIR" --antigravity-dir "$EMPTY_ANTIGRAVITY_DIR" --t3-dir "$EMPTY_T3_DIR" --bin-dir "$FRESH_BIN_DIR" >/dev/null
 [[ -L "$EMPTY_AGENTS_DIR/AGENTS.md" ]] || fail "installer did not create AGENTS.md with explicit approval"
 [[ -L "$EMPTY_CLAUDE_DIR/CLAUDE.md" ]] || fail "installer did not create CLAUDE.md with explicit approval"
+[[ -f "$EMPTY_CURSOR_DIR/rules/brigade.mdc" ]] || fail "installer did not create Cursor brigade.mdc with explicit approval"
+grep -qx 'alwaysApply: true' "$EMPTY_CURSOR_DIR/rules/brigade.mdc" || fail "Cursor brigade.mdc is missing alwaysApply"
 [[ -L "$EMPTY_ANTIGRAVITY_DIR/AGENTS.md" ]] || fail "installer did not create Antigravity AGENTS.md with explicit approval"
 [[ -L "$EMPTY_T3_CONFIG/AGENTS.md" ]] || fail "installer did not create T3 Antigravity AGENTS.md with explicit approval"
 [[ -L "$EMPTY_AGENTS_DIR/brigade" ]] || fail "installer did not link the Brigade repository"
@@ -119,13 +124,14 @@ printf '{"version": 1, "workers": [{"id": "w_legacy"}]}\n' > "$CHECK_TMP/legacy-
 XDG_STATE_HOME="$CHECK_TMP/legacy-state" "$FRESH_BIN_DIR/brigade" worker list --all --json | grep -q 'w_legacy' || fail "Brigade did not retain legacy worker history"
 
 mkdir -p "$TEST_BIN_DIR" "$TEST_AGENTS_DIR/skills" "$TEST_AGENTS_DIR/5stack-backups/v1/skills" "$TEST_AGENTS_DIR/5stack-backups/v1/bin"
-mkdir -p "$TEST_CLAUDE_DIR/skills" "$TEST_ANTIGRAVITY_DIR/skills" "$TEST_T3_CONFIG"
+mkdir -p "$TEST_CLAUDE_DIR/skills" "$TEST_CURSOR_DIR/rules" "$TEST_ANTIGRAVITY_DIR/skills" "$TEST_T3_CONFIG"
 printf 'original global instructions\n' > "$TEST_AGENTS_DIR/5stack-backups/v1/AGENTS.md"
 printf 'original old root\n' > "$TEST_AGENTS_DIR/5stack-backups/v1/root"
 printf 'original feedback skill\n' > "$TEST_AGENTS_DIR/5stack-backups/v1/skills/give-5stack-feedback"
 printf 'original 5stack command\n' > "$TEST_AGENTS_DIR/5stack-backups/v1/bin/5stack"
 ln -s "$STACK_REPO/AGENTS.md" "$TEST_AGENTS_DIR/AGENTS.md"
 printf 'original Claude instructions\n' > "$TEST_CLAUDE_DIR/CLAUDE.md"
+printf 'original Cursor rule\n' > "$TEST_CURSOR_DIR/rules/brigade.mdc"
 printf 'original Antigravity instructions\n' > "$TEST_ANTIGRAVITY_DIR/AGENTS.md"
 printf 'original T3 Antigravity instructions\n' > "$TEST_T3_CONFIG/AGENTS.md"
 ln -s "$STACK_REPO" "$TEST_AGENTS_DIR/5stack"
@@ -135,17 +141,19 @@ ln -s "$STACK_REPO/bin/5stack" "$TEST_BIN_DIR/5stack"
 for skills_dir in "$TEST_AGENTS_DIR/skills" "$TEST_CLAUDE_DIR/skills" "$TEST_ANTIGRAVITY_DIR/skills"; do
   ln -s "$STACK_REPO/skills/route" "$skills_dir/route"
 done
-mkdir "$TEST_AGENTS_DIR/skills/tdd" "$TEST_AGENTS_DIR/skills/unrelated"
-printf 'original tdd skill\n' > "$TEST_AGENTS_DIR/skills/tdd/SKILL.md"
+mkdir "$TEST_AGENTS_DIR/skills/implement" "$TEST_AGENTS_DIR/skills/unrelated"
+printf 'original implement skill\n' > "$TEST_AGENTS_DIR/skills/implement/SKILL.md"
 # Backups of links: one is broken, and one relative link works only from its original location.
-ln -s "$CHECK_TMP/missing/guide" "$TEST_AGENTS_DIR/skills/guide"
-ln -s unrelated "$TEST_AGENTS_DIR/skills/grilling"
+ln -s "$CHECK_TMP/missing/delegate" "$TEST_AGENTS_DIR/skills/delegate"
+ln -s unrelated "$TEST_AGENTS_DIR/skills/code-review"
 printf 'unrelated skill\n' > "$TEST_AGENTS_DIR/skills/unrelated/SKILL.md"
 
-bash "$STACK_REPO/scripts/install.sh" --yes --agents-dir "$TEST_AGENTS_DIR" --claude-dir "$TEST_CLAUDE_DIR" --antigravity-dir "$TEST_ANTIGRAVITY_DIR" --t3-dir "$TEST_T3_DIR" --bin-dir "$TEST_BIN_DIR" >/dev/null
+bash "$STACK_REPO/scripts/install.sh" --yes --agents-dir "$TEST_AGENTS_DIR" --claude-dir "$TEST_CLAUDE_DIR" --cursor-dir "$TEST_CURSOR_DIR" --antigravity-dir "$TEST_ANTIGRAVITY_DIR" --t3-dir "$TEST_T3_DIR" --bin-dir "$TEST_BIN_DIR" >/dev/null
 [[ -L "$TEST_AGENTS_DIR/AGENTS.md" ]] || fail "installer did not link AGENTS.md"
 [[ -L "$TEST_CLAUDE_DIR/CLAUDE.md" ]] || fail "installer did not link CLAUDE.md"
 grep -q 'original Claude instructions' "$TEST_CLAUDE_DIR/brigade-backups/v1/CLAUDE.md" || fail "installer did not back up Claude instructions"
+[[ -f "$TEST_CURSOR_DIR/rules/brigade.mdc" ]] || fail "installer did not write Cursor brigade.mdc"
+grep -q 'original Cursor rule' "$TEST_CURSOR_DIR/brigade-backups/v1/rules/brigade.mdc" || fail "installer did not back up Cursor brigade.mdc"
 [[ -L "$TEST_ANTIGRAVITY_DIR/AGENTS.md" ]] || fail "installer did not link Antigravity AGENTS.md"
 grep -q 'original Antigravity instructions' "$TEST_ANTIGRAVITY_DIR/brigade-backups/v1/AGENTS.md" || fail "installer did not back up Antigravity instructions"
 [[ -L "$TEST_T3_CONFIG/AGENTS.md" ]] || fail "installer did not link T3 Antigravity AGENTS.md"
@@ -165,9 +173,9 @@ for skill in "${OWNED_SKILLS[@]}"; do
   [[ "$(readlink -f "$TEST_CLAUDE_DIR/skills/$skill")" == "$TEST_AGENTS_DIR/skills/$skill" ]] || fail "Claude skill $skill does not use the shared copy"
 done
 [[ ! -e "$TEST_AGENTS_DIR/brigade-backups/v1/skills/route" && ! -L "$TEST_AGENTS_DIR/brigade-backups/v1/skills/route" ]] || fail "installer backed up its own skill link"
-grep -q 'original tdd skill' "$TEST_AGENTS_DIR/brigade-backups/v1/skills/tdd/SKILL.md" || fail "installer did not back up the original skill"
+grep -q 'original implement skill' "$TEST_AGENTS_DIR/brigade-backups/v1/skills/implement/SKILL.md" || fail "installer did not back up the original skill"
 
-TEST_PATHS=(--agents-dir "$TEST_AGENTS_DIR" --claude-dir "$TEST_CLAUDE_DIR" --antigravity-dir "$TEST_ANTIGRAVITY_DIR" --t3-dir "$TEST_T3_DIR" --bin-dir "$TEST_BIN_DIR")
+TEST_PATHS=(--agents-dir "$TEST_AGENTS_DIR" --claude-dir "$TEST_CLAUDE_DIR" --cursor-dir "$TEST_CURSOR_DIR" --antigravity-dir "$TEST_ANTIGRAVITY_DIR" --t3-dir "$TEST_T3_DIR" --bin-dir "$TEST_BIN_DIR")
 installed_state() {
   (cd "$CHECK_TMP" && find upgrade-* bin \( -type f -exec sha256sum {} + \) -o \( -type l -printf '%p -> %l\n' \) | sort)
 }
@@ -189,20 +197,21 @@ done
 rm -rf -- "$TEST_AGENTS_DIR/skills/route"
 bash "$STACK_REPO/scripts/install.sh" --yes "${TEST_PATHS[@]}" >/dev/null || fail "installer did not replace a deleted skill copy"
 
-bash "$STACK_REPO/scripts/uninstall.sh" --agents-dir "$TEST_AGENTS_DIR" --claude-dir "$TEST_CLAUDE_DIR" --antigravity-dir "$TEST_ANTIGRAVITY_DIR" --t3-dir "$TEST_T3_DIR" --bin-dir "$TEST_BIN_DIR" >/dev/null
+bash "$STACK_REPO/scripts/uninstall.sh" --agents-dir "$TEST_AGENTS_DIR" --claude-dir "$TEST_CLAUDE_DIR" --cursor-dir "$TEST_CURSOR_DIR" --antigravity-dir "$TEST_ANTIGRAVITY_DIR" --t3-dir "$TEST_T3_DIR" --bin-dir "$TEST_BIN_DIR" >/dev/null
 [[ -f "$TEST_AGENTS_DIR/AGENTS.md" ]] || fail "uninstaller did not restore AGENTS.md"
 [[ -f "$TEST_CLAUDE_DIR/CLAUDE.md" ]] || fail "uninstaller did not restore CLAUDE.md"
+grep -q 'original Cursor rule' "$TEST_CURSOR_DIR/rules/brigade.mdc" || fail "uninstaller did not restore Cursor brigade.mdc"
 [[ -f "$TEST_ANTIGRAVITY_DIR/AGENTS.md" ]] || fail "uninstaller did not restore Antigravity AGENTS.md"
 grep -q 'original T3 Antigravity instructions' "$TEST_T3_CONFIG/AGENTS.md" || fail "uninstaller did not restore T3 Antigravity AGENTS.md"
 [[ ! -e "$TEST_AGENTS_DIR/brigade" && ! -L "$TEST_AGENTS_DIR/brigade" ]] || fail "uninstaller left the Brigade repository link"
 [[ -f "$TEST_AGENTS_DIR/5stack" ]] || fail "uninstaller removed restored legacy root"
 [[ ! -e "$TEST_BIN_DIR/brigade" && ! -L "$TEST_BIN_DIR/brigade" ]] || fail "uninstaller left the Brigade command"
 [[ -f "$TEST_BIN_DIR/5stack" ]] || fail "uninstaller did not restore legacy 5stack command"
-grep -q 'original tdd skill' "$TEST_AGENTS_DIR/skills/tdd/SKILL.md" || fail "uninstaller did not restore the original skill"
-rm -rf -- "$TEST_AGENTS_DIR/skills/tdd"
-[[ -L "$TEST_AGENTS_DIR/brigade-backups/v1/skills/guide" ]] || fail "uninstaller did not keep a broken link in the backups"
-[[ "$(readlink "$TEST_AGENTS_DIR/skills/grilling")" == unrelated ]] || fail "uninstaller did not restore a working relative link"
-rm -- "$TEST_AGENTS_DIR/skills/grilling"
+grep -q 'original implement skill' "$TEST_AGENTS_DIR/skills/implement/SKILL.md" || fail "uninstaller did not restore the original skill"
+rm -rf -- "$TEST_AGENTS_DIR/skills/implement"
+[[ -L "$TEST_AGENTS_DIR/brigade-backups/v1/skills/delegate" ]] || fail "uninstaller did not keep a broken link in the backups"
+[[ "$(readlink "$TEST_AGENTS_DIR/skills/code-review")" == unrelated ]] || fail "uninstaller did not restore a working relative link"
+rm -- "$TEST_AGENTS_DIR/skills/code-review"
 grep -q 'unrelated skill' "$TEST_AGENTS_DIR/skills/unrelated/SKILL.md" || fail "uninstaller changed an unrelated skill"
 for skill in "${OWNED_SKILLS[@]}"; do
   [[ ! -e "$TEST_AGENTS_DIR/skills/$skill" && ! -L "$TEST_AGENTS_DIR/skills/$skill" ]] || fail "uninstaller left $skill"
@@ -217,7 +226,7 @@ grep -q 'original 5stack command' "$TEST_BIN_DIR/5stack" || fail "uninstaller re
 
 # Antigravity's skills folder can be a link to the shared skills folder.
 SHARED_DIR="$CHECK_TMP/shared"
-SHARED_PATHS=(--agents-dir "$SHARED_DIR/agents" --claude-dir "$SHARED_DIR/claude" --antigravity-dir "$SHARED_DIR/antigravity" --t3-dir "$SHARED_DIR/t3" --bin-dir "$SHARED_DIR/bin")
+SHARED_PATHS=(--agents-dir "$SHARED_DIR/agents" --claude-dir "$SHARED_DIR/claude" --cursor-dir "$SHARED_DIR/cursor" --antigravity-dir "$SHARED_DIR/antigravity" --t3-dir "$SHARED_DIR/t3" --bin-dir "$SHARED_DIR/bin")
 mkdir -p "$SHARED_DIR/agents/skills" "$SHARED_DIR/claude/skills" "$SHARED_DIR/antigravity"
 ln -s "$SHARED_DIR/agents/skills" "$SHARED_DIR/antigravity/skills"
 ln -s "$STACK_REPO/skills/route" "$SHARED_DIR/agents/skills/route"
