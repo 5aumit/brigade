@@ -17,6 +17,17 @@ TEMPLATE = Path(__file__).resolve().parents[1] / "assets" / "page.html"
 GIT = ["git", "-c", "core.quotepath=off", "diff", "--no-ext-diff", "--no-textconv", "--no-color",
        "-M", "--src-prefix=a/", "--dst-prefix=b/"]
 SIDES = {"left", "right", "top", "bottom"}
+ARROWS = {"left": "→", "right": "←", "top": "↓", "bottom": "↑"}
+KEYS = set(
+    "for in if elif else not and or try except finally continue break raise return class def import from "
+    "with as lambda yield pass async await const let var function new typeof export default extends switch "
+    "case while do done then fi esac catch throw interface type enum struct func fn impl pub use match mut "
+    "go defer select package public private protected static void final".split()
+)
+VALUES = re.compile(r"^(true|false|null|undefined|None|True|False|nil)$")
+HASH_LANG = re.compile(r"(\.(py|pyi|sh|bash|zsh|rb|ya?ml|toml|tf|r|pl)|Dockerfile|Makefile)$", re.I)
+SLASH_LANG = re.compile(r"\.([cm]?[jt]sx?|go|rs|java|kts?|c|cc|cpp|h|hpp|cs|swift|php|scala|dart|s?css|less)$", re.I)
+DATA_LANG = re.compile(r"\.(json|ya?ml|toml|s?css|less)$", re.I)
 
 
 class WalkthroughError(Exception):
@@ -192,7 +203,158 @@ def left_out(files, shown, rules):
     return [row for row in table if row[1]]
 
 
-def build(folder):
+def esc(value):
+    return str(value).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+
+
+def highlight(text, filename):
+    is_hash = bool(HASH_LANG.search(filename))
+    is_slash = bool(SLASH_LANG.search(filename))
+    is_data = bool(DATA_LANG.search(filename))
+    if not is_hash and not is_slash and not is_data:
+        return esc(text)
+    comment = r"(?<!\S)#.*$" if is_hash else r"(?<![:\w])//.*$|/\*.*?(?:\*/|$)" if is_slash else r"(?!)"
+    pattern = re.compile(
+        f"({comment})|(\"\"\"|'''|\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*'|`(?:[^`\\\\]|\\\\.)*`)"
+        r"|([A-Za-z_$][\w$-]*)|(\b\d+(?:\.\d+)?\b)|([&<>\"])"
+    )
+
+    def replace(match):
+        comment_hit, string_hit, word_hit, number_hit, _ = match.groups()
+        if comment_hit:
+            return f"<span class=c>{esc(comment_hit)}</span>"
+        if string_hit:
+            return f"<span class=s>{esc(string_hit)}</span>"
+        if number_hit:
+            return f"<span class=n>{number_hit}</span>"
+        if word_hit:
+            if VALUES.match(word_hit):
+                return f"<span class=n>{word_hit}</span>"
+            if word_hit in KEYS and not is_data:
+                return f"<span class=k>{word_hit}</span>"
+            return word_hit
+        return esc(match.group(0))
+
+    return pattern.sub(replace, text)
+
+
+def render_diff(item):
+    def row(line):
+        if line[0] == "~":
+            return "<div class=gap>...</div>"
+        kind = "p" if line[0] == "+" else "m" if line[0] == "-" else ""
+        num = line[2] if line[2] is not None else line[1]
+        return f'<div class="ln {kind}"><span class=no>{num}</span><span>{line[0]}</span><span class=tx>{highlight(line[3], item["file"])}</span></div>'
+
+    was = f" (was {esc(item['was'])})" if item["was"] else ""
+    parts = [f'<div class=df><div class="fn mono">{esc(item["file"])}{was}</div>']
+    lines = item["lines"]
+    i = 0
+    while i < len(lines):
+        j = i
+        while j < len(lines) and lines[j][0] == lines[i][0]:
+            j += 1
+        run = [row(line) for line in lines[i:j]]
+        if lines[i][0] == "-" and len(run) > 10:
+            parts.append("".join(run[:4]))
+            parts.append(
+                f"<details class=mr><summary class=more>Show {len(run) - 4} more removed lines</summary>"
+                f"{''.join(run[4:])}</details>"
+            )
+        else:
+            parts.append("".join(run))
+        i = j
+    parts.append("</div>")
+    return "".join(parts)
+
+
+def render_static(data):
+    def tile_text(area):
+        old = f"<s>{esc(area['old'])}</s>" if area["old"] else ""
+        return f"<b>{esc(area['tile'])}</b>{old}<i>{esc(area['new'])}</i>"
+
+    def count(add, delete):
+        return f"<span class=add>+{add}</span> <span class=del>\u2212{delete}</span>"
+
+    by_id = {area["id"]: area for area in data["areas"]}
+    if data["top"] == "map":
+        items = []
+        for node in data["map"]["nodes"]:
+            at = f'style="grid-column:{node["col"][0]}/{node["col"][1]};grid-row:{node["row"][0]}/{node["row"][1]}"'
+            arrows = "".join(f'<span class="ar {side}" aria-hidden=true>{ARROWS[side]}</span>' for side in node["from"])
+            if node["area"]:
+                tall = "tall" if node["row"][1] - node["row"][0] > 1 else ""
+                items.append(
+                    f'<a class="nd {tall}" href="#area-{node["area"]}" {at}>'
+                    f'{arrows}<span class="ar top phone" aria-hidden=true>{esc(node["phone"])}</span>'
+                    f'{tile_text(by_id[node["area"]])}</a>'
+                )
+            else:
+                items.append(f'<div class="nd end" {at}>{arrows}{esc(node["text"])}</div>')
+        top_html = f'<div class=map style="grid-template-columns:{data["map"]["columns"]}">{"".join(items)}</div>'
+    elif data["top"] == "screens":
+        items = [
+            f'<a class=nd href="#area-{area["id"]}">'
+            f'<span class="th {"gone" if area["new"] == "removed" else ""}"><img alt="" src="{area["thumb"]}"></span>'
+            f'<span class=tx1>{tile_text(area)}</span></a>'
+            for area in data["areas"]
+        ]
+        top_html = f'<div class=scr>{"".join(items)}</div>'
+    else:
+        group = ""
+        items = []
+        for area in data["areas"]:
+            if area["group"] and area["group"] != group:
+                items.append(f'<div class=g>{esc(area["group"])}</div>')
+            group = area["group"]
+            items.append(
+                f'<a href="#area-{area["id"]}"><b>{esc(area["tile"])}</b>'
+                f'<s>{esc(area["old"])}</s><i>{esc(area["new"])}</i></a>'
+            )
+        top_html = (
+            '<div class=cs><div class=h><span>When this happens</span><span>Before</span><span>Now</span></div>'
+            f'{"".join(items)}</div>'
+        )
+
+    sections = []
+    for area in data["areas"]:
+        code_html = "".join(f'<div class=ch><p>{esc(item["say"])}</p>{render_diff(item)}</div>' for item in area["code"])
+        open_attr = " open" if data["mode"] == "code" and area["id"] == data["open"] else ""
+        sections.append(
+            f'<section class=pn id="area-{area["id"]}">'
+            f'<div class=tp><h2>{esc(area["heading"])}</h2></div>'
+            f'<p class=ls>{esc(area["line"])}</p>'
+            f'<div class=pic>{area["picture"]}</div>'
+            f'<details class=cd{open_attr}><summary>Code <span class=mono>{count(area["add"], area["del"])}</span></summary>'
+            f'{code_html}</details></section>'
+        )
+
+    label = (
+        f'<a href="{esc(data["url"])}" target=_blank rel=noopener>{esc(data["label"])}</a>'
+        if data["url"] else f'<span>{esc(data["label"])}</span>'
+    )
+    files_word = "file" if data["files"] == 1 else "files"
+    header = (
+        f'<header class=hd><h1>{esc(data["title"])} {label}</h1><p>{esc(data["desc"])}</p>'
+        f'<div class=st><span>{esc(data["repo"])}</span><span>{data["files"]} {files_word}</span>'
+        f'<span>{count(data["add"], data["del"])}</span></div></header>'
+    )
+    note = f'<p class=note>{esc(data["note"])}</p>' if data["note"] else ""
+    rest_hint = " See what it leaves out" if data["rest"] else ""
+    rest_rows = "".join(f"<tr><td>{row[1]}<td>{esc(row[0])}" for row in data["rest"])
+    footer = (
+        f"<details class=ft><summary>This walkthrough shows {data['shown']} of {data['total']} changed lines.{rest_hint}</summary>"
+        f"<table>{rest_rows}</table></details>"
+    )
+    body = header + note + top_html + "".join(sections) + footer
+    template = TEMPLATE.read_text(encoding="utf-8")
+    head = template.split("<script>", 1)[0]
+    head = head.replace("<title>Walkthrough</title>", f"<title>{esc(data['title'])} {esc(data['label'])}</title>", 1)
+    head = head.replace('<main id="w"></main>', f'<main id="w">{body}</main>', 1)
+    return head + "</body>\n</html>\n"
+
+
+def build(folder, static=False):
     """Build index.html from diff.patch, source.json and spec.json."""
     spec = json.loads((folder / "spec.json").read_text(encoding="utf-8"))
     source = json.loads((folder / "source.json").read_text(encoding="utf-8"))
@@ -230,10 +392,13 @@ def build(folder):
         "add": signs(every, "+"), "del": signs(every, "-"), "shown": len(shown), "total": changed(every),
         "rest": left_out(files, shown, spec.get("rest", [])),
     }
-    # "<" never appears in the data, so a code line cannot close the script element.
-    text = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
     page = folder / "index.html"
-    page.write_text(TEMPLATE.read_text(encoding="utf-8").replace("/*DATA*/null", text, 1), encoding="utf-8")
+    if static:
+        page.write_text(render_static(data), encoding="utf-8")
+    else:
+        # "<" never appears in the data, so a code line cannot close the script element.
+        text = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
+        page.write_text(TEMPLATE.read_text(encoding="utf-8").replace("/*DATA*/null", text, 1), encoding="utf-8")
     return page, data
 
 
@@ -246,7 +411,9 @@ def main(arguments=None):
     lines = commands.add_parser("lines", help="print the diff of some files with index numbers")
     lines.add_argument("folder", type=Path)
     lines.add_argument("files", nargs="+")
-    commands.add_parser("build", help="build index.html from spec.json").add_argument("folder", type=Path)
+    build_cmd = commands.add_parser("build", help="build index.html from spec.json")
+    build_cmd.add_argument("folder", type=Path)
+    build_cmd.add_argument("--static", action="store_true", help="build a zero-JS HTML page for GitHub PR artifacts")
     args = parser.parse_args(arguments)
     try:
         if args.command == "diff":
@@ -268,7 +435,7 @@ def main(arguments=None):
                 for index, (sign, old, new, text) in enumerate(files[path]["lines"]):
                     print(f"{index:>5} {sign} {new or old:>5}  {text}")
         else:
-            page, data = build(args.folder)
+            page, data = build(args.folder, static=args.static)
             print(f"{page.resolve()}\nShows {data['shown']} of {data['total']} changed lines.")
             for label, count in data["rest"]:
                 print(f"Leaves out {count}: {label}")

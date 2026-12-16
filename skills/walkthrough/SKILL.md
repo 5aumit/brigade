@@ -84,3 +84,19 @@ In the reply, do not repeat the page. Say only:
 - where the description and the code do not agree;
 - claims on the page that you did not check;
 - a surprising behavior that the Chef should know about.
+
+## 6. Publish as a GitHub PR artifact
+
+When publishing to a GitHub pull request's Artifacts tab (only when the Chef asks or approves), build a zero-JS page with `--static` because GitHub's `embedded_html` sandbox does not run inline scripts:
+
+```bash
+python3 SKILL_DIR/scripts/walkthrough.py build DIR --static
+python3 -c 'import json, pathlib, sys; print(json.dumps({"body": pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"), "type": "embedded_html", "commit_oid": sys.argv[2]}))' DIR/index.html "$HEAD_SHA" \
+  | gh api -X PUT "/repos/{owner}/{repo}/pulls/{pr_number}/artifacts/walkthrough.html" --input -
+```
+
+If an existing `walkthrough.html` artifact has a different `type`, GitHub returns HTTP 409. Delete it first, then run the `PUT` again:
+
+```bash
+gh api -X DELETE "/repos/{owner}/{repo}/pulls/{pr_number}/artifacts/walkthrough.html"
+```

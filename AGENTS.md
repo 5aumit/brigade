@@ -97,4 +97,5 @@ Run relevant linting, type checks, and direct behavioral checks. Prefer direct b
 - Prefix PR titles with a Conventional Commits type: `feat:`, `fix:`, `chore:`, `refactor:`, `docs:`, `test:`, `perf:`, or `ci:`.
 - Start descriptions with at most two plain sentences: the problem, then what the PR changes.
 - Add short optional sections only when a reviewer needs them (for example, brief `What changed` bullets for multi-part changes, `Good to know` for caveats or breaking changes, and a 1-2 sentence `Tested` line).
+- For multi-file or behavior-changing PRs (or when asked), attach a zero-JS `walkthrough.html` PR artifact (`type: "embedded_html"`, bound to `commit_oid`) via the `walkthrough` skill.
 - Never include secrets, credentials, personal data, private Chef content, or AI attribution.

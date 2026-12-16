@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextlib
+from html.parser import HTMLParser
 import io
 import json
 import os
@@ -41,7 +42,7 @@ class WalkthroughTests(unittest.TestCase):
             code = walkthrough.main([str(a) for a in arguments])
         return code, output.getvalue(), errors.getvalue()
 
-    def spec(self, **changes):
+    def spec(self, *build_args, **changes):
         area = {
             "id": "send", "tile": "Send", "new": "tries again", "heading": "Send tries again", "line": "It retries.",
             "picture": "<div class=bx>retry</div>",
@@ -51,7 +52,7 @@ class WalkthroughTests(unittest.TestCase):
         spec = {"title": "Retry", "desc": "Retry.", "top": "table", "areas": [area],
                 "rest": [{"label": "Tests", "files": ["tests/*"]}], **changes}
         (self.out / "spec.json").write_text(json.dumps(spec))
-        return self.call("build", self.out)
+        return self.call("build", self.out, *build_args)
 
     def page(self):
         text = (self.out / "index.html").read_text()
@@ -104,6 +105,91 @@ class WalkthroughTests(unittest.TestCase):
             {"text": "Order", "col": 1, "row": 1}, {"area": "send", "col": "2-3", "row": 1, "from": "left"}])
         self.assertEqual((code, errors), (0, ""))
         self.assertEqual(self.page()[1]["map"]["columns"], "78px minmax(0,1fr) minmax(0,1fr)")
+
+    def test_static_build_has_no_scripts_and_renders_all_areas(self):
+        self.call("diff", "worktree", "--out", self.out)
+        areas = [
+            {
+                "id": "send", "tile": "Send", "old": "stops", "new": "tries again", "group": "Network",
+                "heading": "Send tries again", "line": "It retries.",
+                "picture": "<div class=bx>retry picture</div>",
+                "code": [{"say": "It retries.", "file": "send.py", "lines": "0-2"}],
+            },
+            {
+                "id": "sql", "tile": "SQL", "new": "drops old comment", "group": "Cleanup",
+                "heading": "Old SQL comment removed", "line": "The comment is gone.",
+                "picture": "<div class=bx>sql picture</div>",
+                "code": [{"say": "Drops the comment.", "file": "sql.txt", "lines": "0-1"}],
+            },
+        ]
+        code, output, errors = self.spec("--static", areas=areas, open="sql:code")
+        self.assertEqual((code, errors), (0, ""))
+        self.assertIn("Shows 3 of 5 changed lines.", output)
+        html = (self.out / "index.html").read_text(encoding="utf-8")
+
+        class Collector(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.tags = []
+
+            def handle_starttag(self, tag, attrs):
+                self.tags.append((tag, dict(attrs)))
+
+        parser = Collector()
+        parser.feed(html)
+        parser.close()
+        tag_names = [tag for tag, _ in parser.tags]
+        self.assertNotIn("script", tag_names)
+        self.assertNotIn("<script", html.lower())
+        self.assertNotIn("</script>", html.lower())
+        self.assertIn("<title>Retry uncommitted changes</title>", html)
+        self.assertIn('href="#area-send"', html)
+        self.assertIn('href="#area-sql"', html)
+        self.assertIn('id="area-send"', html)
+        self.assertIn('id="area-sql"', html)
+        self.assertIn("retry picture", html)
+        self.assertIn("sql picture", html)
+        self.assertIn("retry(post)", html)
+        self.assertIn("# &lt;/script&gt;", html)
+        self.assertIn("Drops the comment.", html)
+        self.assertIn("<details class=cd>", html)
+        self.assertIn("<details class=cd open>", html)
+        self.assertIn("This walkthrough shows 3 of 5 changed lines. See what it leaves out", html)
+
+    def test_static_build_supports_map_screens_and_collapsed_deletions(self):
+        # Create a file with 12 removed lines to exercise native <details> folding.
+        (self.repo / "big.txt").write_text("".join(f"old {i}\n" for i in range(12)))
+        self.git("add", "big.txt")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "Big")
+        (self.repo / "big.txt").write_text("keep\n")
+        self.call("diff", "worktree", "--out", self.out)
+
+        code, _, errors = self.spec(
+            "--static",
+            top="map",
+            map=[{"text": "Start", "col": 1, "row": 1}, {"area": "send", "col": "2-3", "row": 1, "from": "left"}],
+            area={"code": [{"say": "Removes old lines.", "file": "big.txt", "lines": "0-12"}]},
+        )
+        self.assertEqual((code, errors), (0, ""))
+        html = (self.out / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn("<script", html.lower())
+        self.assertIn("grid-template-columns:78px minmax(0,1fr) minmax(0,1fr)", html)
+        self.assertIn("<details class=mr><summary class=more>Show 8 more removed lines</summary>", html)
+
+        # Also check screens top section with an embedded thumbnail.
+        (self.out / "thumb.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+        code, _, errors = self.spec("--static", top="screens", area={"thumb": "thumb.png"})
+        self.assertEqual((code, errors), (0, ""))
+        html = (self.out / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn("<script", html.lower())
+        self.assertIn("data:image/png;base64,", html)
+
+        # Default build still works and produces the JS-driven page.
+        code, _, errors = self.spec()
+        self.assertEqual((code, errors), (0, ""))
+        text, data = self.page()
+        self.assertEqual(text.count("<script>"), 1)
+        self.assertEqual(data["title"], "Retry")
 
 
 if __name__ == "__main__":
