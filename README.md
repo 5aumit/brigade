@@ -8,19 +8,18 @@ Brigade gives Expo room to investigate, implement, and verify routine work. Its 
 
 ## Principles
 
-- Start with repository evidence and use the [smallest workflow that fits the task](AGENTS.md#implicit-routing-and-intent).
-- Set [assurance](AGENTS.md#assurance-and-human-ownership) to LIGHT, STANDARD, or HIGH based on the task's size, risk, and reversibility.
-- Set [ownership](AGENTS.md#assurance-and-human-ownership) to DELEGATE, REVIEW, or UNDERSTAND so users know their required involvement.
+- Start with repository evidence and use the [smallest workflow that fits the task](AGENTS.md#routing-and-delegation).
+- Default [ownership](AGENTS.md#ownership-and-status) to DELEGATE so Expo handles routine work, flagging REVIEW or UNDERSTAND only when human judgment is needed.
 - [Classify unexpected findings](AGENTS.md#findings-during-work) as MINOR, MEANINGFUL, DECISION, or CRITICAL, then act accordingly.
 
 ## Commands to remember
 
 - `/route`: recommend the smallest sufficient workflow.
-- `$delegate`: recommend and, after explicit approval, dispatch one bounded coding worker.
-- `/walkthrough [pull request, branch or nothing]`: explain one diff as a short visual page. With no argument, it uses the uncommitted changes.
-- `/give-brigade-feedback <text>`: correct the current work and draft a feedback handoff.
-- `/review-brigade-feedback`: investigate a pasted feedback handoff in this repository.
+- `$delegate`: dispatch one bounded coding worker (direct orders count as permission; otherwise recommend and ask first).
+- `/walkthrough [pull request, branch or nothing]`: explain one diff as a short visual page, or build a zero-JS page (`--static`) for GitHub PR Artifacts. With no argument, it uses the uncommitted changes.
+- `/git-cleanup`: inspect worktrees and local/remote branches, then remove approved merged items safely.
 - `/reflect-brigade`: inspect the current session and draft useful feedback handoffs.
+- `/review-brigade-feedback`: investigate a pasted feedback handoff in this repository.
 
 Other workflows are selected through normal conversation or `/route`.
 
@@ -35,7 +34,7 @@ bash scripts/check.sh
 bash scripts/install.sh
 ```
 
-The installer links the repository at `~/.agents/brigade`, then links Brigade-owned instructions into `~/.agents`, `~/.claude`, and Antigravity's `~/.gemini/config`. It copies each skill into `~/.agents/skills`, because Cursor in T3 Code and Antigravity do not load skills that are links to this repository. Claude Code uses links to those copies. Antigravity gets its own copies unless its skills folder is a link to `~/.agents/skills`. T3 Code runs Antigravity with its own config folder under `~/.t3/userdata/providers/antigravity/`, so the installer also links the global instructions into each existing folder there. Re-run the installer after T3 Code creates a new Antigravity provider. It installs `brigade` into `~/.local/bin` and keeps `5stack` as a temporary compatibility alias. Existing worker history remains in the old state path when present, and existing `5stack-backups` remain available for safe restoration. Before creating or replacing global instructions, it shows the change and asks for confirmation before making any changes. When replacing an existing path, it also shows its backup path. It backs up conflicting files and does not remove unrelated skills. Start a fresh agent session after installation.
+The installer links the repository at `~/.agents/brigade`, then links Brigade-owned instructions into `~/.agents`, `~/.claude`, and Antigravity's `~/.gemini/config`, and writes Cursor's global rule at `~/.cursor/rules/brigade.mdc` (`alwaysApply: true`). It copies each skill into `~/.agents/skills`, because Cursor in T3 Code and Antigravity do not load skills that are links to this repository, and removes old Brigade-managed copies of retired skills. Claude Code uses links to those copies. Antigravity gets its own copies unless its skills folder is a link to `~/.agents/skills`. T3 Code runs Antigravity with its own config folder under `~/.t3/userdata/providers/antigravity/`, so the installer also links the global instructions into each existing folder there. Re-run the installer after T3 Code creates a new Antigravity provider. It installs `brigade` into `~/.local/bin` and keeps `5stack` as a temporary compatibility alias. Existing worker history remains in the old state path when present, and existing `5stack-backups` remain available for safe restoration. Before creating or replacing global instructions, it shows the change and asks for confirmation before making any changes. When replacing an existing path, it also shows its backup path. It backs up conflicting files and does not remove unrelated skills. Start a fresh agent session after installation.
 
 Worker backends are optional. Check them with:
 
@@ -55,7 +54,7 @@ To preview changes:
 bash scripts/install.sh --dry-run
 ```
 
-Use `--claude-dir PATH`, `--antigravity-dir PATH`, or `--t3-dir PATH` to select the Claude Code, Antigravity, or T3 Code data directory for tests or another installation location.
+Use `--claude-dir PATH`, `--cursor-dir PATH`, `--antigravity-dir PATH`, or `--t3-dir PATH` to select the Claude Code, Cursor, Antigravity, or T3 Code data directory for tests or another installation location.
 
 To remove Brigade-owned links and skill copies and restore safe backups:
 

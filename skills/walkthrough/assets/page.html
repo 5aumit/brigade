@@ -31,6 +31,7 @@ code,.mono{font:12px/1.6 ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,mo
 .nd{position:relative;display:flex;flex-direction:column;border:1px solid #3d444d;border-radius:6px;padding:8px 10px;background:#151b23;font-size:13px;line-height:1.35;min-width:0}
 .nd b{font-weight:600}.nd :is(s,i){font-size:12px;font-style:normal;display:block}.nd s{color:#9198a1}.nd i{color:#3fb950}
 button.nd:hover{border-color:#9198a1}button.nd[aria-pressed=true]{border-color:#1f6feb;background:#121d2f}
+a.nd{color:inherit;text-decoration:none}a.nd:hover{border-color:#9198a1;text-decoration:none}
 
 /* top section: map */
 .map{display:grid;gap:22px}
@@ -51,12 +52,13 @@ button.nd:hover{border-color:#9198a1}button.nd[aria-pressed=true]{border-color:#
 
 /* top section: table */
 .cs{border:1px solid #3d444d;border-radius:6px;overflow:hidden}
-.cs :is(.h,button){display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,1fr);gap:0 16px;width:100%;padding:8px 12px;font-size:13px;line-height:1.4}
+.cs :is(.h,button,a){display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,1fr);gap:0 16px;width:100%;padding:8px 12px;font-size:13px;line-height:1.4}
 .cs .h{background:#151b23;color:#9198a1;font-size:12px}
 .cs .g{padding:10px 12px 2px;font-size:12px;color:#9198a1;border-top:1px solid #3d444d}
-.cs button b{font-weight:600}.cs button s{color:#9198a1;text-decoration:none}.cs button i{font-style:normal;color:#3fb950}
-.cs button:hover{background:#151b23}.cs button[aria-pressed=true]{background:#121d2f;box-shadow:inset 3px 0 #1f6feb}
-.cs button:focus-visible{outline-offset:-2px}
+.cs a{color:inherit;text-decoration:none}
+.cs :is(button,a) b{font-weight:600}.cs :is(button,a) s{color:#9198a1;text-decoration:none}.cs :is(button,a) i{font-style:normal;color:#3fb950}
+.cs :is(button,a):hover{background:#151b23;text-decoration:none}.cs button[aria-pressed=true]{background:#121d2f;box-shadow:inset 3px 0 #1f6feb}
+.cs :is(button,a):focus-visible{outline-offset:-2px}
 
 /* selected area */
 .pn{margin-top:20px;border-top:1px solid #3d444d;padding-top:16px}
@@ -66,6 +68,11 @@ button.nd:hover{border-color:#9198a1}button.nd[aria-pressed=true]{border-color:#
 .sg button{padding:4px 12px;color:#9198a1}.sg button[aria-pressed=true]{background:#212830;color:#f0f6fc}
 .sg button:focus-visible{outline-offset:-2px}
 .ch+.ch{margin-top:18px}#w .ch p{margin-bottom:6px;max-width:72ch}
+.cd{margin-top:14px}
+.cd>summary{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border:1px solid #3d444d;border-radius:6px;background:#151b23;color:#f0f6fc;font-size:12px;cursor:pointer;list-style:none}
+.cd>summary::-webkit-details-marker{display:none}
+.cd>summary::before{content:"▸";color:#9198a1}.cd[open]>summary::before{content:"▾"}
+.cd>summary:hover{border-color:#9198a1}.cd>.ch:first-of-type{margin-top:12px}
 
 /* diff */
 .df{border:1px solid #3d444d;border-radius:6px;overflow:hidden}
@@ -78,6 +85,7 @@ button.nd:hover{border-color:#9198a1}button.nd[aria-pressed=true]{border-color:#
 .df .gap{height:20px;background:#151b23;color:#9198a1;padding-left:12px;font-size:12px;line-height:18px}
 .df .more{display:block;width:100%;padding:4px 12px 4px 56px;background:rgba(56,139,253,.1);color:#4493f8;font-size:12px}
 .df .more:hover{background:rgba(56,139,253,.2)}
+.df summary.more{list-style:none;cursor:pointer}.df summary.more::-webkit-details-marker{display:none}
 .k{color:#ff7b72}.s{color:#a5d6ff}.c{color:#9198a1}.n{color:#79c0ff}
 
 /* pictures */
@@ -102,12 +110,12 @@ button.nd:hover{border-color:#9198a1}button.nd[aria-pressed=true]{border-color:#
 
 @media(max-width:560px){
 .ba{grid-template-columns:minmax(0,1fr);gap:16px}.tb :is(th,td){padding-right:8px}
-.tp{flex-wrap:wrap}#w .pn .ls{margin-top:10px}.cs button{overflow-wrap:anywhere}
+.tp{flex-wrap:wrap}#w .pn .ls{margin-top:10px}.cs :is(button,a){overflow-wrap:anywhere}
 .map{grid-template-columns:minmax(0,1fr)!important}.map>*{grid-area:auto!important}
 .map .end,.ar{display:none}.ar.phone{display:block}
 .scr{grid-template-columns:repeat(2,minmax(0,1fr))}.scr .th{height:88px}
-.cs .h.h{display:none}.cs .g:nth-child(2){border-top:0}.cs :is(.h,button){grid-template-columns:minmax(0,1fr)}
-.cs button s:not(:empty)::before{content:"Before: "}.cs button i::before{content:"Now: "}}
+.cs .h.h{display:none}.cs .g:nth-child(2){border-top:0}.cs :is(.h,button,a){grid-template-columns:minmax(0,1fr)}
+.cs :is(button,a) s:not(:empty)::before{content:"Before: "}.cs :is(button,a) i::before{content:"Now: "}}
 </style>
 </head>
 <body>
